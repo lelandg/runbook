@@ -1,10 +1,20 @@
 # AGENTS.md
 
-Guide for AI coding agents working in this repository. Replace the project section with your own; keep the security rules.
+Guide for AI coding agents working in this repository.
 
 ## Project
 
-A repository template. Its content is security configuration: git hooks (`Scripts/githooks/`), CI workflows (`.github/workflows/`), Dependabot, and reviewer configs. There is no application code.
+`runbook`: a local, stdlib-only Python tool that tracks the actions waiting on a
+human (commands to run, decisions to make, notes to an agent) and shows them on a
+page served from 127.0.0.1. Agents add items with the `runbook` CLI; a processor
+runs Claude Code headless to verify what the human finished. Runs on Windows,
+macOS and Linux.
+
+- Code is public-ready: never commit a personal path, user name, host name,
+  runbook data, token or log. Machine settings live in gitignored files
+  (`config.json`, `processor-prompt.local.md`); commit only the `*.example` copies.
+- Tests: `python -m unittest discover -s tests` (stdlib only, no network).
+- Automated reviewers on this repo, in addition to the review council: CodeRabbit.
 
 ## Security rules
 
