@@ -122,9 +122,17 @@ def build_command(cfg: dict) -> list:
         # arrive truncated. Point config.json "claude" at the native claude.exe.
         raise ValueError(f"claude resolves to a batch shim ({exe}); set config.json "
                          "\"claude\" to the native claude.exe")
+    # The built-in tools this run may load at all: the names the rules are about.
+    builtins = list(dict.fromkeys(t.split("(", 1)[0].strip() for t in tools))
     cmd = [
         exe, "-p", build_prompt(cfg),
         "--model", cfg["model"], "--effort", cfg["effort"],
+        # --allowedTools only adds approvals. Without these, allow rules saved in the
+        # owner's user/project/local settings (or MCP servers) would run here unasked:
+        # load no settings files, no MCP servers, and only the tools named above.
+        "--setting-sources", "",
+        "--strict-mcp-config",
+        "--tools", ",".join(builtins),
         # "default", not "acceptEdits": acceptEdits approves file edits by itself, whatever
         # --allowedTools says. Here only the listed tools run, and edit tools the config
         # does not grant are refused outright as well.
@@ -173,10 +181,15 @@ def _git_env(**extra: str) -> dict:
     return env
 
 
+GIT_TIMEOUT_S = 120
+
+
 def _git(d: Path, *args: str) -> subprocess.CompletedProcess:
+    # Bounded: a hung commit hook would otherwise hold process.lock for good. Callers
+    # run it inside try blocks that log the TimeoutExpired and keep the run's result.
     return subprocess.run(["git", "-C", str(d), *args], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
-                          env=_git_env())
+                          env=_git_env(), stdin=subprocess.DEVNULL, timeout=GIT_TIMEOUT_S)
 
 
 def _tracks_state(d: Path, name: str) -> bool:

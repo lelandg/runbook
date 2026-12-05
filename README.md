@@ -132,6 +132,11 @@ text could make it do:
 Add them only if you accept that, and preferably keep this checkout outside the
 `code_roots`. Rules that allow any command (`Bash`, `Bash(*)`) are refused.
 
+The run also ignores your own Claude Code setup: it loads no settings files
+(`--setting-sources ""`), so allow rules, hooks and plugins saved for your interactive
+sessions do not apply. It loads no MCP servers (`--strict-mcp-config`), and only the
+built-in tools named in its list (`--tools`).
+
 ### Who can reach the page
 
 The page binds to `127.0.0.1` and checks the `Host` header (DNS rebinding), the

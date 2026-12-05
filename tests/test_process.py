@@ -387,6 +387,19 @@ class Command(unittest.TestCase):
         self.assertNotIn("--dangerously-skip-permissions", cmd)
         self.assertEqual(cmd[-2:], ["--output-format", "json"])
 
+    def test_inherited_settings_and_mcp_servers_cannot_widen_the_run(self):
+        cmd = process.build_command({"model": "m", "effort": "e",
+                                     "extra_allowed_tools": ["Edit", "Bash(npm:*)"]})
+        i = cmd.index("--setting-sources")
+        self.assertEqual(cmd[i + 1], "")  # no user, project or local settings files
+        self.assertIn("--strict-mcp-config", cmd)
+        tools = cmd[cmd.index("--tools") + 1].split(",")
+        self.assertEqual(len(tools), len(set(tools)))
+        self.assertIn("Edit", tools)
+        self.assertIn("Bash", tools)  # loaded, but only the listed prefixes are approved
+        self.assertNotIn("Write", tools)
+        self.assertNotIn("WebFetch", tools)
+
     def test_unattended_run_gets_no_bare_bash(self):
         cmd = process.build_command({"model": "opus", "effort": "medium"})
         self.assertNotIn("Bash", cmd)

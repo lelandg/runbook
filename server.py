@@ -446,13 +446,21 @@ def _inbox_refusal(path: Path, root: Path) -> str:
     except ValueError:
         return "resolves outside the code root"
     repo = path.parent.parent.parent
+    if not (repo / ".git").exists():
+        return ""  # not a git checkout: nothing there can be tracked
     try:
         r = subprocess.run(["git", "-C", str(repo), "ls-files", "--error-unmatch", "--",
                             str(path.relative_to(repo))],
                            capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.SubprocessError):
-        return ""  # no git: nothing can be tracked
-    return "is tracked by git (it came with the repo, not from a local agent)" if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError) as e:
+        # git missing or hung: whether the file is tracked is unknown, so it stays
+        # where it is and the next sweep asks again.
+        return f"git could not say whether it is tracked ({type(e).__name__}); retried next sweep"
+    if r.returncode == 0:
+        return "is tracked by git (it came with the repo, not from a local agent)"
+    if r.returncode == 1:  # --error-unmatch: the documented "not tracked" answer
+        return ""
+    return f"git could not say whether it is tracked (exit {r.returncode}); retried next sweep"
 
 
 def sweep_inboxes(state_path: Path, roots: list[Path]) -> int:

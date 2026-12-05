@@ -37,7 +37,9 @@ def resolve(path: str, code_root: str | None = None) -> tuple[Path, Path]:
     roots = [rblib.native_path(code_root)] if code_root else rblib.code_roots(_config())
     if not roots:
         raise OpenRefused("no code_roots in config.json")
-    target = Path(path.strip().strip('"')).expanduser()
+    # The page sends the path as the runbook item names it, often a Windows path;
+    # under WSL that is D:/x -> /mnt/d/x, the same mapping the configured roots get.
+    target = rblib.native_path(path.strip().strip('"'))
     if not target.is_absolute():
         raise OpenRefused("path must be absolute")
     target = target.resolve()

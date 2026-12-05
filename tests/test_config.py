@@ -199,6 +199,44 @@ class AdversarialFixes(unittest.TestCase):
             subprocess.run(["git", "-C", str(repo), "add", "-f", str(f)], capture_output=True)
             self.assertIn("tracked by git", server._inbox_refusal(f, root))
 
+    def test_sweep_leaves_inbox_file_when_git_cannot_answer(self):
+        import subprocess
+        import server
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            plain = root / "plain" / ".runbook" / "inbox"  # not a git checkout
+            plain.mkdir(parents=True)
+            f = plain / "a.json"
+            f.write_text("{}", encoding="utf-8")
+            self.assertEqual(server._inbox_refusal(f, root), "")
+            repo = root / "repo"
+            inbox = repo / ".runbook" / "inbox"
+            inbox.mkdir(parents=True)
+            subprocess.run(["git", "-C", str(repo), "init", "-q"], capture_output=True)
+            g = inbox / "b.json"
+            g.write_text("{}", encoding="utf-8")
+            hung = subprocess.TimeoutExpired(["git"], 10)
+            with mock.patch.object(server.subprocess, "run", side_effect=hung):
+                self.assertIn("retried next sweep", server._inbox_refusal(g, root))
+            broken = subprocess.CompletedProcess(["git"], 128)
+            with mock.patch.object(server.subprocess, "run", return_value=broken):
+                self.assertIn("retried next sweep", server._inbox_refusal(g, root))
+
+    def test_open_in_ide_maps_a_windows_path_like_the_roots(self):
+        import ide
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            (root / "Plan.md").write_text("x", encoding="utf-8")
+            real = rblib.native_path
+
+            def mapped(p):  # stand in for WSL: D:/work/... names a file under root
+                s = os.fspath(p)
+                return root / s[len("D:/work/"):] if s.startswith("D:/work/") else real(p)
+            with mock.patch.object(ide, "_config", return_value={"code_roots": [str(root)]}), \
+                    mock.patch.object(ide.rblib, "native_path", side_effect=mapped):
+                target, _ = ide.resolve("D:/work/Plan.md")
+        self.assertEqual(target, root / "Plan.md")
+
     @unittest.skipUnless(os.name == "nt", "cmd.exe parsing is a Windows matter")
     def test_batch_ide_launcher_refuses_cmd_metacharacters(self):
         import ide
