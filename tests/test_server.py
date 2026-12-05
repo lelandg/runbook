@@ -387,6 +387,12 @@ class TestServer(ServerCase):
 
 
 class TestSweep(ServerCase):
+    def setUp(self):
+        super().setUp()
+        # The server reads the config beside the state it serves, not the default home's.
+        (Path(self.state).parent / "config.json").write_text(
+            json.dumps({"excluded_repos": ["OnHoldRepo"]}), encoding="utf-8")
+
     def drop(self, repo, name, content):
         d = self.dir / repo / ".runbook" / "inbox"
         d.mkdir(parents=True, exist_ok=True)

@@ -243,7 +243,7 @@ class Handler(BaseHTTPRequestHandler):
                        "text/html; charset=utf-8")
         elif path == "/api/state":
             st = rblib.load(self.server.state_path)
-            st["excluded_repos"] = sorted(rblib.excluded_repos())  # the page hides these
+            st["excluded_repos"] = sorted(rblib.excluded_repos(self.server.state_path.parent))  # the page hides these
             self._send(200, st)
         else:
             raise HttpError(404, "not found")
@@ -447,7 +447,7 @@ def sweep_inboxes(state_path: Path, roots: list[Path]) -> int:
                 log(f"sweep: {path}: {e}")
                 _quarantine(path)
                 continue
-            if rblib.is_excluded(item.get("repo")):
+            if rblib.is_excluded(item.get("repo"), Path(state_path).parent):
                 log(f"sweep: {path}: repo {item.get('repo')} is excluded; dropped")
                 path.unlink()
                 continue

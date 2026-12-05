@@ -349,10 +349,16 @@ class PageTests(unittest.TestCase):
         self.assertIsNone(code.match(r"code D:\Repo\a.md; Write-Output done"))
         self.assertIsNone(code.match(r'code "D:\Repo\a.md" --wait'))
         self.assertEqual(code.match(r"code D:\Repo\my-notes\a-b.md").group(2), r"D:\Repo\my-notes\a-b.md")
+        # macOS and Linux paths, and every JetBrains launcher the server knows.
+        self.assertEqual(code.match("code /home/alex/code/app/a.md").group(2), "/home/alex/code/app/a.md")
+        self.assertEqual(code.match('idea "~/code/my app/a.md"').group(1), "~/code/my app/a.md")
+        self.assertEqual(code.match("rider /Users/alex/x.sln").group(2), "/Users/alex/x.sln")
+        self.assertIsNone(code.match("code ./relative.md"))
+        self.assertIsNone(code.match("code /a.md && rm -rf /"))
 
     def test_excluded_repos_are_hidden(self):
         self.assertIn("familyOf(visibleItems(), isLater)", PAGE)
-        # Same normalisation as rblib.is_excluded: a padded " TerminalBuddy " is hidden too.
+        # Same normalisation as rblib.is_excluded: a padded " OnHoldRepo " is hidden too.
         self.assertIn('!excluded.has(String(i.repo || "").trim().toLowerCase())', PAGE)
 
     def test_decision_says_it_has_no_done_box(self):

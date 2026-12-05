@@ -8,7 +8,7 @@ import os
 import re
 import time
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, TypeVar
 
@@ -439,10 +439,20 @@ def prune_done_log(state: dict, now: datetime) -> int:
     # Remember the highest id before any entry leaves, so it is never reused.
     state["item_seq"] = _item_high_water(state)
     cutoff = now - timedelta(days=DONE_LOG_DAYS)
-    keep = [
-        e for e in state["done_log"]
-        if not e.get("removed_at") or datetime.fromisoformat(e["removed_at"]) > cutoff
-    ]
+
+    def recent(e: dict) -> bool:
+        # A hand-edited or imported entry may carry a naive or unreadable time: comparing it
+        # with an aware `now` would raise and fail every processor run. Naive means UTC;
+        # unreadable entries are kept.
+        try:
+            at = datetime.fromisoformat(str(e["removed_at"]))
+        except ValueError:
+            return True
+        if (at.tzinfo is None) != (cutoff.tzinfo is None):
+            at = at.replace(tzinfo=timezone.utc) if at.tzinfo is None else at.replace(tzinfo=None)
+        return at > cutoff
+
+    keep = [e for e in state["done_log"] if not e.get("removed_at") or recent(e)]
     removed = len(state["done_log"]) - len(keep)
     state["done_log"] = keep
     return removed

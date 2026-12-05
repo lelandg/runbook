@@ -30,8 +30,8 @@
           "prompts": "Key: paste it (hidden)"
         },
         {
-          "shell": "bash-remote:hermes",
-          "cmd": "systemctl --user status cl-forwarder",
+          "shell": "bash-remote:devbox",
+          "cmd": "systemctl --user status mail-forwarder",
           "expect": "active (running)",
           "prompts": ""
         }

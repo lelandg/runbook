@@ -79,16 +79,36 @@ def build_prompt(cfg: dict) -> str:
     return text
 
 
+def _tool_list(cfg: dict, key: str, default) -> list:
+    value = cfg.get(key, default)
+    if value is None and key == "extra_allowed_tools":
+        return []
+    if not isinstance(value, (list, tuple)) or not all(isinstance(t, str) for t in value):
+        raise ValueError(f"{key} must be a list of strings")
+    return [t.strip() for t in value]
+
+
+def _check_tool(rule: str) -> None:
+    """Refuse a rule that amounts to an unrestricted shell."""
+    if rule == "Bash":
+        raise ValueError("allowed_tools must not grant bare Bash; list Bash(<prefix>:*) rules")
+    if rule.startswith("Bash(") and rule.endswith(")"):
+        prefix = rule[5:-1].strip()
+        if prefix.endswith(":*"):
+            prefix = prefix[:-2].strip()
+        if not prefix or prefix in ("*", ":*") or prefix.startswith("*"):
+            raise ValueError(f"tool rule {rule!r} allows any command; name a command prefix")
+
+
 def build_command(cfg: dict) -> list:
-    tools = [str(t) for t in cfg.get("allowed_tools", default_tools())]
-    extra = cfg.get("extra_allowed_tools") or []
-    if not isinstance(extra, list):
-        raise ValueError("extra_allowed_tools must be a list")
-    tools += [str(t) for t in extra if str(t) not in tools]
+    tools = _tool_list(cfg, "allowed_tools", default_tools())
+    extra = _tool_list(cfg, "extra_allowed_tools", [])
+    tools += [t for t in extra if t not in tools]
+    tools = [t for t in tools if t]
     if not tools:  # an empty list means nothing, never "use the defaults"
         raise ValueError("allowed_tools is empty; list the tools the processor may use")
-    if "Bash" in tools:
-        raise ValueError("allowed_tools must not grant bare Bash; list Bash(<prefix>:*) rules")
+    for t in tools:
+        _check_tool(t)
     claude = cfg.get("claude")
     exe = str(rblib.native_path(claude)) if isinstance(claude, str) and claude.strip() else (
         shutil.which("claude") or "claude")
@@ -143,15 +163,32 @@ def _git(d: Path, *args: str) -> subprocess.CompletedProcess:
                           env=_git_env())
 
 
+def _tracks_state(d: Path, name: str) -> bool:
+    """True only when the home is a git repo that tracks the state file: a data repo.
+
+    The default home is the code checkout, where runbook.json is gitignored. There the
+    processor must neither commit nor push: pushing would publish whatever unrelated
+    commits that checkout's branch is carrying.
+    """
+    if _git(d, "rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
+        return False
+    return _git(d, "ls-files", "--error-unmatch", "--", name).returncode == 0
+
+
 def _commit(state_path: Path, reason: str, result: str, trailers: list | None = None) -> None:
     d, name = state_path.parent, state_path.name
-    if _git(d, "rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
-        return
-    if not _git(d, "status", "--porcelain", "--", name).stdout.strip():
-        return
-    subject = f"process: {reason} {result}".replace("\n", " ")
-    body = ["-m", "\n".join(trailers)] if trailers else []
-    _git(d, "commit", "-m", subject, *body, "--", name)
+    try:
+        if not _tracks_state(d, name):
+            return
+        if not _git(d, "status", "--porcelain", "--", name).stdout.strip():
+            return
+        subject = f"process: {reason} {result}".replace("\n", " ")
+        body = ["-m", "\n".join(trailers)] if trailers else []
+        r = _git(d, "commit", "-m", subject, *body, "--", name)
+        if r.returncode != 0:
+            _push_log(d, f"commit failed, exit {r.returncode}: {(r.stderr or r.stdout).strip()[:500]}")
+    except Exception as e:  # git missing, anything: log it, keep the run's result
+        _push_log(d, f"could not commit: {e}")
 
 
 def _push(state_path: Path) -> None:
@@ -160,7 +197,7 @@ def _push(state_path: Path) -> None:
     Nothing here may raise: it runs in a finally block and must not replace the result."""
     d = Path(state_path).parent
     try:
-        if _git(d, "rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
+        if not _tracks_state(d, Path(state_path).name):
             return
         branch = _git(d, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
         remote = _git(d, "config", f"branch.{branch}.remote").stdout.strip()

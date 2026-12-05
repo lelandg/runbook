@@ -65,6 +65,44 @@ class NativePath(unittest.TestCase):
         self.assertEqual(rblib.native_path("D:/Code"), Path("D:/Code"))
 
 
+class ReviewFixes(unittest.TestCase):
+    """Council review of the open-source PR (2026-12-05)."""
+
+    def test_tool_rules_must_be_strings_and_never_any_command(self):
+        import process
+        base = {"model": "m", "effort": "e"}
+        for bad in ("Bash(gh:*)", ["Read", 3], {"x": 1}):
+            with self.assertRaises(ValueError):
+                process.build_command({**base, "allowed_tools": bad})
+        for wide in ("Bash(*)", "Bash(:*)", "Bash( * :*)", "Bash(*rm:*)"):
+            with self.assertRaises(ValueError, msg=wide):
+                process.build_command({**base, "extra_allowed_tools": [wide]})
+        process.build_command({**base, "extra_allowed_tools": None})  # null means none
+
+    def test_a_checkout_that_ignores_the_state_is_never_committed_or_pushed(self):
+        import subprocess
+        import process
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            git = lambda *a: subprocess.run(["git", "-C", str(d), *a], capture_output=True, text=True)
+            git("init", "-q")
+            (d / ".gitignore").write_text("/runbook.json\n", encoding="utf-8")
+            (d / "runbook.json").write_text("{}", encoding="utf-8")
+            self.assertFalse(process._tracks_state(d, "runbook.json"))
+            git("add", "-f", "runbook.json")
+            self.assertTrue(process._tracks_state(d, "runbook.json"))
+
+    def test_prune_accepts_naive_and_unreadable_times(self):
+        from datetime import datetime, timedelta, timezone
+        now = datetime(2026, 12, 5, tzinfo=timezone.utc)
+        s = rblib.empty_state()
+        s["done_log"] = [{"id": "rb-0001", "removed_at": "2026-10-01T00:00:00"},
+                         {"id": "rb-0002", "removed_at": "2026-12-04T00:00:00"},
+                         {"id": "rb-0003", "removed_at": "yesterday"}]
+        rblib.prune_done_log(s, now)
+        self.assertEqual([e["id"] for e in s["done_log"]], ["rb-0002", "rb-0003"])
+
+
 class Migration(unittest.TestCase):
     def test_old_rev_key_is_renamed_on_load(self):
         with tempfile.TemporaryDirectory() as d:

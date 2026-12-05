@@ -523,8 +523,9 @@ function detailsEl(key, summary, startOpen, ...kids) {
 // editor), so it becomes Open in IDE (the server starts the right JetBrains IDE) and
 // Copy path.
 const URL_STEP = /^\s*(?:Start-Process\s+|start\s+|open\s+)?["']?(https?:\/\/[^\s"'<>]+)["']?\s*$/i;
-// One path and nothing else: quoted, or unquoted with no shell operators and no ` -flag`.
-const CODE_STEP = /^\s*(?:code|code\.cmd|idea|webstorm|pycharm)\s+(?:"([A-Za-z]:[\\/][^"\n]*)"|([A-Za-z]:[\\/](?:(?!\s-)[^"';|&<>\n])*?))\s*$/i;
+// One absolute path and nothing else (a drive path, `/...` or `~/...`): quoted, or unquoted
+// with no shell operators and no ` -flag`. The server still refuses paths outside code_roots.
+const CODE_STEP = /^\s*(?:code|code\.cmd|idea|webstorm|pycharm|rider)\s+(?:"((?:[A-Za-z]:[\\/]|~?\/)[^"\n]*)"|((?:[A-Za-z]:[\\/]|~?\/)(?:(?!\s-)[^"';|&<>\n])*?))\s*$/i;
 
 function linkStep(o, url) {
   const a = el("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "steplink", text: url });
