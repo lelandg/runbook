@@ -1,0 +1,9 @@
+# .github/CODEOWNERS
+/.github/             @lelandg
+/Scripts/githooks/    @lelandg
+/.gitleaksignore      @lelandg
+/.gitleaks.toml       @lelandg
+/.npmrc               @lelandg
+/.coderabbit.yaml     @lelandg
+osv-scanner.toml      @lelandg
+/.snyk                @lelandg

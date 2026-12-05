@@ -15,12 +15,3 @@ Only the latest commit on the default branch is supported. Fixes are not backpor
 ## What we already do
 
 This repository scans for secrets in CI, and before each commit on machines where the git hooks are installed (`git commit`, automatic merge commits and `git am`; see [docs/security-setup.md](docs/security-setup.md#2-pre-commit-hook-gitleaks-fails-closed) for what the hook does not cover), scans dependencies and GitHub Actions for known vulnerabilities on every change and weekly, and keeps dependencies current with Dependabot. The setup is described in [docs/security-setup.md](docs/security-setup.md).
-
-<!--
-If you made your repository from this template:
-- Turn on private vulnerability reporting: Settings -> Advanced Security
-  (or Code security) -> Private vulnerability reporting. The button above
-  does not exist until you do.
-- Change the reply time and supported versions to what you can promise.
-- Delete this comment.
--->
