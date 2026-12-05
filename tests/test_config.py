@@ -103,6 +103,120 @@ class ReviewFixes(unittest.TestCase):
         self.assertEqual([e["id"] for e in s["done_log"]], ["rb-0002", "rb-0003"])
 
 
+class AdversarialFixes(unittest.TestCase):
+    """Adversarial council pass on the open-source PR (2026-12-05)."""
+
+    def test_default_tools_cannot_edit_or_reach_a_shell(self):
+        import process
+        tools = process.default_tools()
+        for t in ("Edit", "Write", "Bash(git -C:*)", "Bash(gh:*)"):
+            self.assertNotIn(t, tools)
+        self.assertIn(f"Bash({process.runbook_command()}:*)", tools)
+
+    def test_edit_tools_are_refused_unless_granted(self):
+        # Astra: acceptEdits approves edits by itself, so it must not be the mode.
+        import process
+        cmd = process.build_command({"model": "m", "effort": "e"})
+        self.assertEqual(cmd[cmd.index("--permission-mode") + 1], "default")
+        denied = cmd[cmd.index("--disallowedTools") + 1:cmd.index("--output-format")]
+        self.assertTrue({"Edit", "Write"} <= set(denied))
+        granted = process.build_command({"model": "m", "effort": "e", "extra_allowed_tools": ["Edit"]})
+        i = granted.index("--disallowedTools")
+        self.assertNotIn("Edit", granted[i + 1:granted.index("--output-format")])
+
+    def test_inbox_file_appears_whole(self):
+        import runbook
+        with tempfile.TemporaryDirectory() as d:
+            p = runbook.write_inbox({"title": "t"}, Path(d))
+            self.assertEqual(p.suffix, ".json")
+            self.assertEqual(list(p.parent.glob("*.tmp")), [])
+            self.assertEqual(json.loads(p.read_text(encoding="utf-8"))["title"], "t")
+
+    def test_wsl_shim_names_the_windows_home(self):
+        import install
+        shim = install.posix_shim("python3", "/mnt/d/code/runbook", "/mnt/c/Users/a/runbook-data")
+        self.assertIn("RUNBOOK_HOME='/mnt/c/Users/a/runbook-data' exec python3", shim)
+        self.assertNotIn("RUNBOOK_HOME", install.posix_shim("python3", "/opt/rb"))
+
+    def test_run_works_outside_the_code_dir(self):
+        import process
+        from datetime import datetime, timezone
+        seen = []
+
+        def runner(cmd, cwd):
+            seen.append(Path(cwd))
+            return 0, json.dumps({"result": "done"})
+
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "runbook.json"
+            st = rblib.empty_state()
+            st["notes_claude"] = [{"id": "n-1", "text": "hi", "status": "new"}]
+            rblib.save(st, p)
+            process.run("submit", p, datetime.now(timezone.utc), runner)
+            self.assertEqual(seen, [Path(d) / "logs" / "work"])
+        self.assertNotEqual(seen[0], Path(process.ROOT))
+
+    @unittest.skipUnless(os.name == "nt", "batch shims are a Windows matter")
+    def test_batch_shim_for_claude_is_refused(self):
+        import process
+        with self.assertRaises(ValueError):
+            process.build_command({"model": "m", "effort": "e", "claude": "C:/npm/claude.cmd"})
+
+    def test_whole_private_key_is_redacted(self):
+        begin, end = "-----BEGIN RSA " + "PRIVATE KEY-----", "-----END RSA " + "PRIVATE KEY-----"
+        body = "MIIEow" + "IBAAKCAQEA" * 3
+        text, kinds = rblib.redact(f"before\n{begin}\n{body}\n{end}\nafter")
+        self.assertEqual(kinds, ["private-key"])
+        self.assertNotIn(body, text)
+        self.assertTrue(text.startswith("before\n") and text.endswith("\nafter"))
+        cut, _ = rblib.redact(f"{begin}\n{body}")  # a paste cut off before the END line
+        self.assertNotIn(body, cut)
+
+    def test_sweep_skips_inbox_files_that_came_with_the_repo(self):
+        import subprocess
+        import server
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            repo = root / "cloned"
+            inbox = repo / ".runbook" / "inbox"
+            inbox.mkdir(parents=True)
+            subprocess.run(["git", "-C", str(repo), "init", "-q"], capture_output=True)
+            f = inbox / "planted.json"
+            f.write_text("{}", encoding="utf-8")
+            self.assertEqual(server._inbox_refusal(f, root), "")  # untracked: a local agent's
+            subprocess.run(["git", "-C", str(repo), "add", "-f", str(f)], capture_output=True)
+            self.assertIn("tracked by git", server._inbox_refusal(f, root))
+
+    @unittest.skipUnless(os.name == "nt", "cmd.exe parsing is a Windows matter")
+    def test_batch_ide_launcher_refuses_cmd_metacharacters(self):
+        import ide
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            launcher = root / "idea.cmd"
+            launcher.write_text("", encoding="utf-8")
+            bad = root / "a&calc.md"
+            bad.write_text("x", encoding="utf-8")
+            cfg = {"code_roots": [str(root)], "ide_launchers": {"idea": str(launcher)}}
+            with mock.patch.object(ide, "_config", return_value=cfg):
+                with self.assertRaises(ide.OpenRefused):
+                    ide.open_in_ide(str(bad), popen=lambda *a, **k: self.fail("launched"))
+
+    def test_installer_passes_path_and_refuses_runbook_home(self):
+        import install
+        agents = install.launch_agents("/usr/bin/python3", "/opt/rb", "/data", "/usr/local/bin:/usr/bin")
+        for plist in agents.values():
+            self.assertEqual(plist["EnvironmentVariables"]["PATH"], "/usr/local/bin:/usr/bin")
+        units = install.systemd_units("/usr/bin/python3", "/opt/rb", "/home/a/.local/bin:/usr/bin")
+        self.assertIn('Environment="PATH=/home/a/.local/bin:/usr/bin"', units["runbook-server.service"])
+        with mock.patch.dict(os.environ, {"RUNBOOK_HOME": "/elsewhere"}), \
+                mock.patch("sys.stderr"):
+            self.assertEqual(install.main(["--dry-run"]), 1)
+
+    def test_code_config_override_keeps_a_developer_config_out(self):
+        self.assertTrue(os.environ.get("RUNBOOK_CONFIG"))  # set by tests/__init__.py
+        self.assertEqual(rblib._code_config(rblib.ROOT), {})
+
+
 class Migration(unittest.TestCase):
     def test_old_rev_key_is_renamed_on_load(self):
         with tempfile.TemporaryDirectory() as d:

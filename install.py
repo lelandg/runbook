@@ -69,14 +69,15 @@ def sh_quote(s: str) -> str:
     return "'" + s.replace("'", "'\\''") + "'"
 
 
-def posix_shim(python: str, code_dir: str) -> str:
+def posix_shim(python: str, code_dir: str, home: str | None = None) -> str:
     """~/.local/bin/runbook: an executable on PATH, not a shell alias.
 
     Aliases exist only in interactive shells, so `bash -lc 'runbook ...'` and agent
     shells would never see one. The script path is one single-quoted word, so a
     path with spaces or quotes stays one argument.
     """
-    return f'#!/bin/sh\nexec {shlex.quote(python)} {sh_quote(code_dir.rstrip("/") + "/runbook.py")} "$@"\n'
+    env = f"RUNBOOK_HOME={sh_quote(home)} " if home else ""
+    return f'#!/bin/sh\n{env}exec {shlex.quote(python)} {sh_quote(code_dir.rstrip("/") + "/runbook.py")} "$@"\n'
 
 
 def windows_shim(python: str, code_dir: str) -> str:
@@ -200,10 +201,15 @@ def task_fingerprint(xml: str) -> dict:
     return out
 
 
-def launch_agents(python: str, code_dir: str, data_dir: str) -> dict[str, dict]:
-    """The two LaunchAgent plists (as dicts), keyed by label."""
+def launch_agents(python: str, code_dir: str, data_dir: str, path: str | None = None) -> dict[str, dict]:
+    """The two LaunchAgent plists (as dicts), keyed by label.
+
+    launchd starts agents with a bare PATH (/usr/bin:/bin:...), where neither `claude` nor
+    a Homebrew git is found, so the installing shell's PATH is passed on.
+    """
     code = code_dir.rstrip("/")
     logs = data_dir.rstrip("/") + "/logs"
+    env = {"EnvironmentVariables": {"PATH": path}} if path else {}
     return {
         SERVER_LABEL: {
             "Label": SERVER_LABEL,
@@ -213,6 +219,7 @@ def launch_agents(python: str, code_dir: str, data_dir: str) -> dict[str, dict]:
             "KeepAlive": True,
             "StandardOutPath": f"{logs}/server.stdout.log",
             "StandardErrorPath": f"{logs}/server.stderr.log",
+            **env,
         },
         PROCESSOR_LABEL: {
             "Label": PROCESSOR_LABEL,
@@ -221,6 +228,7 @@ def launch_agents(python: str, code_dir: str, data_dir: str) -> dict[str, dict]:
             "StartInterval": 3600,
             "StandardOutPath": f"{logs}/processor.stdout.log",
             "StandardErrorPath": f"{logs}/processor.stderr.log",
+            **env,
         },
     }
 
@@ -231,11 +239,19 @@ def _systemd_word(s: str) -> str:
     return f'"{s}"'
 
 
-def systemd_units(python: str, code_dir: str) -> dict[str, str]:
-    """The three systemd user unit files, keyed by file name."""
+def systemd_units(python: str, code_dir: str, path: str | None = None) -> dict[str, str]:
+    """The three systemd user unit files, keyed by file name.
+
+    The user manager's PATH often lacks ~/.local/bin, where `claude` lives, so the
+    installing shell's PATH is passed on.
+    """
     code = code_dir.rstrip("/")
     wd = code.replace("%", "%%")
     py = _systemd_word(python)
+    env = ""
+    if path:
+        v = ("PATH=" + path).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+        env = f'Environment="{v}"\n'
     return {
         SERVER_UNIT: (
             "[Unit]\n"
@@ -243,6 +259,7 @@ def systemd_units(python: str, code_dir: str) -> dict[str, str]:
             "\n[Service]\n"
             "Type=simple\n"
             f"WorkingDirectory={wd}\n"
+            f"{env}"
             f"ExecStart={py} {_systemd_word(code + '/server.py')}\n"
             "Restart=always\n"
             "RestartSec=5\n"
@@ -255,6 +272,7 @@ def systemd_units(python: str, code_dir: str) -> dict[str, str]:
             "\n[Service]\n"
             "Type=oneshot\n"
             f"WorkingDirectory={wd}\n"
+            f"{env}"
             f"ExecStart={py} {_systemd_word(code + '/process.py')} --reason hourly\n"
         ),
         PROCESSOR_TIMER: (
@@ -491,7 +509,9 @@ def step_wsl(ctx: Ctx) -> None:
     if not _wsl_ok(ctx):
         ctx.say("skipped", "wsl (not available): ~/.local/bin/runbook shim and git ignore")
         return
-    shim = posix_shim("python3", to_wsl_path(str(ctx.code)))
+    # The data home as WSL names it: a `~` or relative `home` in config.json would
+    # otherwise mean another folder inside WSL than on the Windows side.
+    shim = posix_shim("python3", to_wsl_path(str(ctx.code)), to_wsl_path(str(ctx.data)))
     heredoc = f"<<'RUNBOOK_SHIM'\n{shim}RUNBOOK_SHIM"
     check = (f'want=$(mktemp)\ncat > "$want" {heredoc}\n'
              'cmp -s "$want" ~/.local/bin/runbook && [ -x ~/.local/bin/runbook ]; rc=$?; rm -f "$want"; exit $rc')
@@ -548,7 +568,7 @@ def step_systemd(ctx: Ctx) -> None:
         return
     unit_dir = ctx.user / ".config" / "systemd" / "user"
     tags = {name: ensure_file(ctx, unit_dir / name, text.encode("utf-8"), f"systemd user unit {unit_dir / name}")
-            for name, text in systemd_units(ctx.python, ctx.code.as_posix()).items()}
+            for name, text in systemd_units(ctx.python, ctx.code.as_posix(), ctx.environ.get("PATH")).items()}
     changed = any(t != "exists" for t in tags.values())
     units = [SERVER_UNIT, PROCESSOR_TIMER]
     on = (ctx.run(["systemctl", "--user", "is-enabled", *units]).rc == 0
@@ -644,7 +664,7 @@ def install(ctx: Ctx) -> None:
         launcher = _startup_dir(ctx) / "runbook-server.cmd"
         ensure_file(ctx, launcher, startup_launcher().encode("utf-8"), f"Startup launcher {launcher}")
     elif ctx.platform == "darwin":
-        for label, plist in launch_agents(ctx.python, ctx.code.as_posix(), ctx.data.as_posix()).items():
+        for label, plist in launch_agents(ctx.python, ctx.code.as_posix(), ctx.data.as_posix(), ctx.environ.get("PATH")).items():
             step_agent(ctx, label, plist)
     else:
         step_systemd(ctx)
@@ -761,6 +781,13 @@ def main(argv: list[str] | None = None) -> int:
     sys.path.insert(0, str(CODE))
     import rblib  # the code dir's library: where the data lives and its settings
 
+    if os.environ.get("RUNBOOK_HOME"):
+        # The services, the shim and the hook would not see a variable set in this shell,
+        # and would use another data folder than the one set up here.
+        print('error: RUNBOOK_HOME is set. Put "home" in config.json instead (the scheduled '
+              "services, the shim and the hook read that file), unset RUNBOOK_HOME, and run "
+              "the installer again.", file=sys.stderr)
+        return 1
     data = rblib.home()
     ctx = Ctx(code=CODE, data=data, user=Path.home(), dry_run=args.dry_run, wsl=args.wsl,
               port=_port(rblib.config(data)),

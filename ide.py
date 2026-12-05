@@ -19,6 +19,7 @@ from pathlib import Path
 import rblib
 
 DEFAULT_LAUNCHERS = {"idea": "idea", "webstorm": "webstorm", "pycharm": "pycharm", "rider": "rider"}
+_CMD_META = set('&|<>^%!"()')  # characters cmd.exe acts on inside a batch file's arguments
 
 
 class OpenRefused(Exception):
@@ -82,6 +83,12 @@ def open_in_ide(path: str, popen=subprocess.Popen) -> str:
     flags = 0
     if os.name == "nt":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        if args[0].lower().endswith((".cmd", ".bat")) and any(
+                c in a for a in args[1:] for c in _CMD_META):
+            # A batch launcher (JetBrains Toolbox makes them) runs through cmd.exe, which
+            # re-parses the arguments: `&` in a file name would start a command.
+            raise OpenRefused(f"{ide}: this path cannot be passed to a .cmd launcher safely; "
+                              "set ide_launchers in config.json to the IDE's .exe")
     popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
           close_fds=True, creationflags=flags)
     return ide

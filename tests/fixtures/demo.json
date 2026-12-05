@@ -80,7 +80,7 @@
     },
     {
       "id": "rb-0003",
-      "repo": "RealtyShield",
+      "repo": "billing-service",
       "title": "Rotate the service key",
       "why": "Quarterly rotation.",
       "kind": "steps",
@@ -91,7 +91,7 @@
       "steps": [
         {
           "shell": "wsl",
-          "cmd": "aws-admin env diff rs",
+          "cmd": "deploy-tool env diff billing",
           "expect": "key names only",
           "prompts": ""
         }
@@ -156,7 +156,7 @@
     },
     {
       "id": "rb-0005",
-      "repo": "HealthCheck",
+      "repo": "status-page",
       "title": "Deploy the Lambda after the key rotates",
       "why": "Needs the new key first.",
       "kind": "steps",
@@ -169,7 +169,7 @@
       "steps": [
         {
           "shell": "wsl",
-          "cmd": "aws-admin testsite deploy main",
+          "cmd": "deploy-tool staging deploy main",
           "expect": "deploy succeeds",
           "prompts": ""
         }
@@ -265,7 +265,7 @@
       "by": "claude-code"
     }
   ],
-  "notes_self": "Remember to ask Nick about the SES quota.",
+  "notes_self": "Remember to ask Sam about the SES quota.",
   "notes_claude": [
     {
       "id": "n-1",

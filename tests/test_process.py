@@ -401,7 +401,7 @@ class Command(unittest.TestCase):
             cmd = process.build_command({"model": "m", "effort": "e", "code_roots": [d],
                                          "extra_allowed_tools": ["Bash(npm:*)"]})
         self.assertIn("Bash(npm:*)", cmd)
-        self.assertIn("Bash(gh:*)", cmd)  # added to the defaults, not replacing them
+        self.assertIn("Bash(gh pr view:*)", cmd)  # added to the defaults, not replacing them
         i = cmd.index("--add-dir")
         self.assertEqual(Path(cmd[i + 1]), Path(d))
         with self.assertRaises(ValueError):

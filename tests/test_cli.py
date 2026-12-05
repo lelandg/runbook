@@ -327,7 +327,9 @@ class TestCli(CliCase):
         self.assertEqual(out.strip(), "")
 
     def test_excluded_repo_is_refused(self):
-        # OnHoldRepo is on hold (the test config, tests/__init__.py).
+        # OnHoldRepo is on hold in the config beside this state file, which the CLI reads.
+        (self.dir / "config.json").write_text(json.dumps({"excluded_repos": ["OnHoldRepo"]}),
+                                              encoding="utf-8")
         code, _, err = self.run_cli("add", "--repo", "onholdrepo", "--title", "T", "--why", "W",
                                     "--step", "wsl|echo hi|hi", "--verify", "V")
         self.assertEqual(code, 2)

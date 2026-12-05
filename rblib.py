@@ -49,12 +49,21 @@ def _read_json(path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _code_config(root: Path, environ=os.environ) -> dict:
+    """The code dir's config.json. RUNBOOK_CONFIG names another file for this checkout
+    (the test suite points it at nothing, so a developer's own config never leaks in)."""
+    alt = environ.get("RUNBOOK_CONFIG")
+    if alt and Path(root).resolve() == ROOT:
+        return _read_json(native_path(alt))
+    return _read_json(Path(root) / "config.json")
+
+
 def home(root: Path = ROOT, environ=os.environ) -> Path:
     """Where the live data lives: RUNBOOK_HOME, else config.json "home", else the code dir."""
     env = environ.get("RUNBOOK_HOME")
     if env:
         return native_path(env)
-    configured = _read_json(Path(root) / "config.json").get("home")
+    configured = _code_config(root, environ).get("home")
     if isinstance(configured, str) and configured.strip():
         return native_path(configured.strip())
     return Path(root)
@@ -62,7 +71,7 @@ def home(root: Path = ROOT, environ=os.environ) -> Path:
 
 def config(state_dir: Path | None = None, root: Path = ROOT) -> dict:
     """Settings: the code dir's config.json, then the home's, whose keys win."""
-    cfg = _read_json(Path(root) / "config.json")
+    cfg = _code_config(root)
     d = Path(state_dir) if state_dir is not None else home(root)
     if d.resolve() != Path(root).resolve():
         cfg.update(_read_json(d / "config.json"))
@@ -317,7 +326,10 @@ _SECRET_PATTERNS: tuple[tuple[str, re.Pattern], ...] = (
     ("stripe-live-key", re.compile(r"[rs]k_live_[A-Za-z0-9]{20,}")),
     ("github-token", re.compile(r"gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}")),
     ("slack-token", re.compile(r"xox[abpr]-[A-Za-z0-9-]{10,}")),
-    ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    # The whole block, body included, up to its END line or, if that was cut off in a
+    # paste, the end of the text: redacting only the header would keep the key.
+    ("private-key", re.compile(
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[^-]|-(?!----END))*(?:-----END [A-Z ]*PRIVATE KEY-----)?")),
     (
         "assigned-secret",
         re.compile(

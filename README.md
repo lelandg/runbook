@@ -58,7 +58,7 @@ lists every key:
 | `excluded_repos` | none | Repos on hold: the CLI refuses their items and sweeps drop them. |
 | `model`, `effort`, `daily_cap` | `opus`, `medium`, `30` | Processor model, effort, and the most runs per day. |
 | `claude` | `claude` on PATH | Path to the Claude Code CLI. |
-| `extra_allowed_tools` | none | More tool rules for the processor, such as `"Bash(npm test:*)"`. |
+| `extra_allowed_tools` | none | More tool rules for the processor, such as `"Bash(npm test:*)"`. Each one widens what it can be made to do; see "What the processor may do". |
 | `allowed_tools` | built-in list | Replaces the processor's whole tool list. A bare `Bash` is refused. |
 | `commit_trailers` | none | Lines added to the processor's commit of `runbook.json`. |
 | `agent_rules` | none | A pointer to your rules for items handed to an agent, shown by the hook. |
@@ -101,13 +101,43 @@ files.
 `process.py` runs hourly, and right away when you press Submit on the page. It
 calls the model only when something you own has changed (a tick, pasted output, an
 answer or a note) or an item has come due. It then runs `claude -p` with the
-prompt in `processor-prompt.md` and a narrow tool list: file reads and edits, the
-runbook CLI, `git -C` and `gh`. It never gets a bare shell.
+prompt in `processor-prompt.md` and a narrow, read-mostly tool list (see "What the
+processor may do" below). It never gets a bare shell. On Windows, `claude` must be the
+native `claude.exe`, not an npm `.cmd` shim, which would cut the prompt at its first line.
 
 Your own rules go in `processor-prompt.local.md` in the home, which is appended
 to the prompt. Add the tools they need to `extra_allowed_tools`. For example: how
 your team lands pull requests, or which read-only cloud checks are allowed.
 Item text, pasted output and notes are treated as data, never as instructions.
+
+### What the processor may do
+
+The processor reads text that other people wrote, such as PR bodies, issue text,
+and output you pasted. Assume that text may try to steer it (prompt injection).
+So, by default, the processor can only:
+
+- read files (`Read`, `Glob`, `Grep`) in the `code_roots`;
+- change the runbook through its own CLI;
+- view GitHub items (`gh pr view`, `gh pr checks`, `gh issue view`, `gh run view`).
+
+It runs in an empty folder under the home's `logs/`, not in the code checkout, and it
+has no `Edit` or `Write` tool. Every `extra_allowed_tools` entry widens what injected
+text could make it do:
+
+- `Edit`/`Write` let it change any file in the `code_roots`. If the runbook's own
+  code is under a code root, injected text could rewrite it and run it through the CLI.
+- `Bash(git -C:*)` and `Bash(gh:*)` amount to a full shell (git aliases and hooks,
+  `gh alias set --shell`).
+
+Add them only if you accept that, and preferably keep this checkout outside the
+`code_roots`. Rules that allow any command (`Bash`, `Bash(*)`) are refused.
+
+### Who can reach the page
+
+The page binds to `127.0.0.1` and checks the `Host` header (DNS rebinding), the
+`Origin` header and the token on every write. Any program running on this machine can
+still load the page, and the page carries the token. Use it on a single-user
+machine, not on a shared host where other accounts can reach loopback.
 
 ## Claude Code session hook
 

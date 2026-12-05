@@ -27,10 +27,15 @@ PUSH_TIMEOUT_S = 60
 Runner = Callable[[list, Path], tuple]
 
 # The unattended run reads third-party text (PR bodies, issue text, pasted
-# output), so it gets no bare "Bash": only the command prefixes its procedure
-# needs. config.json "allowed_tools" replaces this list wholesale; "extra_allowed_tools"
-# adds to it (a lander script, a read-only cloud CLI: whatever your local prompt uses).
-BASE_TOOLS = ("Read", "Edit", "Write", "Glob", "Grep", "Bash(git -C:*)", "Bash(gh:*)")
+# output), so by default it can read files, change state through the runbook CLI, and
+# view GitHub items, nothing more. No Edit/Write: with them it could rewrite this
+# code and then run it through the allowed CLI call. No `git -C` or bare `gh`: git
+# aliases and hooks, and `gh alias set --shell`, reach a full shell.
+# config.json "allowed_tools" replaces this list wholesale; "extra_allowed_tools" adds
+# to it. Each addition widens what a prompt injection could do: see the README.
+BASE_TOOLS = ("Read", "Glob", "Grep", "Bash(gh pr view:*)", "Bash(gh pr checks:*)",
+              "Bash(gh issue view:*)", "Bash(gh run view:*)")
+EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 PYTHON = "python" if os.name == "nt" else "python3"
 
 
@@ -62,8 +67,10 @@ def load_config(state_dir: Path) -> dict:
 def build_prompt(cfg: dict) -> str:
     """The shipped prompt with this install's values, plus the user's local additions."""
     roots = rblib.code_roots(cfg)
+    who = rblib.owner(cfg)
     values = {
-        "owner": rblib.owner(cfg),
+        "owner": who,
+        "Owner": who[:1].upper() + who[1:],  # at the start of a sentence
         "runbook": runbook_command(),
         "python": PYTHON,
         "code_roots": ", ".join(f"`{r.as_posix()}`" for r in roots) or "(none configured)",
@@ -71,11 +78,9 @@ def build_prompt(cfg: dict) -> str:
     text = PROMPT.read_text(encoding="utf-8")
     for k, v in values.items():
         text = text.replace("{" + k + "}", v)
-    for d in (Path(cfg.get("_state_dir") or rblib.HOME), ROOT):
-        local = d / LOCAL_PROMPT
-        if local.is_file():
-            text += "\n" + local.read_text(encoding="utf-8")
-            break
+    local = Path(cfg.get("_state_dir") or rblib.HOME) / LOCAL_PROMPT  # only the home's
+    if local.is_file():
+        text += "\n" + local.read_text(encoding="utf-8")
     return text
 
 
@@ -112,12 +117,23 @@ def build_command(cfg: dict) -> list:
     claude = cfg.get("claude")
     exe = str(rblib.native_path(claude)) if isinstance(claude, str) and claude.strip() else (
         shutil.which("claude") or "claude")
+    if os.name == "nt" and exe.lower().endswith((".cmd", ".bat")):
+        # cmd.exe cuts a multi-line argument at the first newline, so the prompt would
+        # arrive truncated. Point config.json "claude" at the native claude.exe.
+        raise ValueError(f"claude resolves to a batch shim ({exe}); set config.json "
+                         "\"claude\" to the native claude.exe")
     cmd = [
         exe, "-p", build_prompt(cfg),
         "--model", cfg["model"], "--effort", cfg["effort"],
-        "--permission-mode", "acceptEdits",
+        # "default", not "acceptEdits": acceptEdits approves file edits by itself, whatever
+        # --allowedTools says. Here only the listed tools run, and edit tools the config
+        # does not grant are refused outright as well.
+        "--permission-mode", "default",
         "--allowedTools", *tools,
     ]
+    denied = [t for t in EDIT_TOOLS if t not in tools]
+    if denied:
+        cmd += ["--disallowedTools", *denied]
     for r in rblib.code_roots(cfg):
         cmd += ["--add-dir", r.as_posix()]
     return cmd + ["--output-format", "json"]
@@ -316,7 +332,11 @@ def _run_locked(reason: str, state_path: Path, now: datetime, runner: Runner) ->
         bad = f"error: config: {e}"
         rblib.mutate(lambda s: stamp(s, bad), state_path)
         return bad
-    code, out = runner(cmd, ROOT)
+    # Not the code dir: the run's working directory is where Claude Code lets it edit and
+    # whose CLAUDE.md/AGENTS.md it loads. An empty folder beside the logs needs neither.
+    work = state_path.parent / "logs" / "work"
+    work.mkdir(parents=True, exist_ok=True)
+    code, out = runner(cmd, work)
     result, ok = _parse_result(code, out)
     final = [result]
 

@@ -90,8 +90,11 @@ def _clean_decision(dec):
     return {k: v for k, v in dec.items() if k not in _DECISION_OWNER_KEYS}
 
 
+_CONFIG_DIR: Path | None = None  # the state's folder for this CLI call (set by main)
+
+
 def _upsert(state: dict, passed: dict) -> tuple[str, bool]:
-    if rblib.is_excluded(passed.get("repo")):
+    if rblib.is_excluded(passed.get("repo"), _CONFIG_DIR):
         raise Refused(f"{passed.get('repo')} is excluded from the runbook "
                       "(config.json excluded_repos); add nothing for it until the owner lifts that")
     """Add an item, or refresh the duplicate (same repo+title). Returns (id, is_new).
@@ -135,8 +138,10 @@ def merge_inbox(state: dict, item: dict) -> str | None:
 def write_inbox(item: dict, repo_root: Path) -> Path:
     inbox = Path(repo_root) / ".runbook" / "inbox"
     inbox.mkdir(parents=True, exist_ok=True)
-    path = inbox / f"{uuid.uuid4()}.json"
-    path.write_text(json.dumps(item, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    name = uuid.uuid4()
+    path, tmp = inbox / f"{name}.json", inbox / f"{name}.json.tmp"  # the sweep reads *.json only
+    tmp.write_text(json.dumps(item, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
     return path
 
 
@@ -516,6 +521,8 @@ def main(argv: list[str], state_path: Path = rblib.STATE, cwd: Path | None = Non
         args = _parser().parse_args(argv)
     except SystemExit as e:  # argparse exits 2 on bad usage, 0 on --help
         return int(e.code or 0)
+    global _CONFIG_DIR
+    _CONFIG_DIR = Path(state_path).parent
     try:
         return _run(args, Path(state_path), cwd)
     except Refused as e:
@@ -527,5 +534,10 @@ def main(argv: list[str], state_path: Path = rblib.STATE, cwd: Path | None = Non
 
 
 if __name__ == "__main__":
+    # UTF-8 whatever the console's code page: a piped stdout on Windows is cp1252, and one
+    # check mark in a title would make `list` and `show` fail for the processor.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     # process.py sets RUNBOOK_STATE when it runs against a non-default state file.
     sys.exit(main(sys.argv[1:], Path(os.environ.get("RUNBOOK_STATE") or rblib.STATE)))

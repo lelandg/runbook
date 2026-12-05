@@ -432,15 +432,42 @@ def _quarantine(path: Path) -> None:
         log(f"sweep: cannot rename {path}: {e}")
 
 
+def _inbox_refusal(path: Path, root: Path) -> str:
+    """Why an inbox file must not be merged, or "" when it may be.
+
+    Only a file a local agent just wrote belongs here. A symlink could point anywhere,
+    and a file tracked by git arrived with a clone or a pull: someone else wrote it,
+    and merging it would put their text in front of the processor unasked.
+    """
+    if any(p.is_symlink() for p in (path, path.parent, path.parent.parent)):
+        return "is or sits under a symlink"
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return "resolves outside the code root"
+    repo = path.parent.parent.parent
+    try:
+        r = subprocess.run(["git", "-C", str(repo), "ls-files", "--error-unmatch", "--",
+                            str(path.relative_to(repo))],
+                           capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return ""  # no git: nothing can be tracked
+    return "is tracked by git (it came with the repo, not from a local agent)" if r.returncode == 0 else ""
+
+
 def sweep_inboxes(state_path: Path, roots: list[Path]) -> int:
-    files: list[Path] = []
+    files: list[tuple[Path, Path]] = []
     for root in roots:
         root = Path(root)
-        files += sorted(root.glob("*/.runbook/inbox/*.json"))
-        files += sorted(root.glob("*/*/.runbook/inbox/*.json"))
+        files += [(p, root) for p in sorted(root.glob("*/.runbook/inbox/*.json"))]
+        files += [(p, root) for p in sorted(root.glob("*/*/.runbook/inbox/*.json"))]
     merged = 0
-    for path in files:
+    for path, root in files:
         try:
+            why = _inbox_refusal(path, root)
+            if why:
+                log(f"sweep: {path}: skipped: {why}")
+                continue
             try:
                 item = _check_inbox_item(json.loads(path.read_text(encoding="utf-8")))
             except (ValueError, UnicodeDecodeError) as e:  # JSONDecodeError is a ValueError
