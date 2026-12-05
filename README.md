@@ -1,8 +1,169 @@
 # runbook
 
-A local page of the actions waiting on you, which coding agents add to and a
-headless Claude Code processor checks. Stdlib-only Python; Windows, macOS, Linux.
+A local page that lists everything waiting on **you**: commands to run, decisions
+to make, things to check. Coding agents (Claude Code, Codex, any CLI) add items
+with the `runbook` command. You work through the list on the page, tick items off
+or paste output, and a headless Claude Code run (the *processor*) checks what you
+finished and answers your notes.
 
-Code, install and usage instructions arrive in the next pull request.
+- Stdlib-only Python 3.12+: no packages to install.
+- Windows, macOS and Linux. Under WSL, one config serves both sides.
+- Everything stays on your machine. The page listens on `127.0.0.1` only, and
+  every write needs a per-install token.
+- Every command on the page has its own Copy button, so you never select or
+  retype text.
 
-License: MIT (see `LICENSE`).
+## Quick start
+
+```sh
+git clone https://github.com/lelandg/runbook.git
+cd runbook
+cp config.example.json config.json   # then edit it (see Configuration)
+python install.py --dry-run          # shows what it would do; changes nothing
+python install.py
+```
+
+Open <http://127.0.0.1:8765/>. On Windows, use `copy` instead of `cp`. On
+macOS and Linux, use `python3` if `python` is not Python 3.
+
+The installer is idempotent and never elevates. It prints one line per step
+(`exists:`, `created:`, `updated:`, `skipped:`) and sets up:
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| Page server, restarted if it stops | Task Scheduler `Runbook\Server` (repeats every 5 min, one instance) plus a Startup-folder launcher | LaunchAgent with `KeepAlive` | systemd user service, `Restart=always` |
+| Hourly processor | Task Scheduler `Runbook\Processor` | LaunchAgent, `StartInterval` 3600 | systemd user timer |
+| `runbook` command | `%USERPROFILE%\.local\bin\runbook.cmd` | `~/.local/bin/runbook` | `~/.local/bin/runbook` |
+
+Without a user systemd, it prints crontab lines for you to add. It never edits
+`PATH`, your crontab or your Claude Code settings; it tells you when one needs a
+change. `--wsl` (Windows) also installs the command inside WSL. `--uninstall`
+removes what it created and keeps your data and token.
+
+Start the server through the scheduler, never from a shell (`Start-Process`,
+`start`, `&`). A server started from a shell, or from an agent's session, is
+closed along with that shell's app.
+
+## Configuration
+
+`config.json` sits next to the code and is gitignored. `config.example.json`
+lists every key:
+
+| Key | Default | What it does |
+|---|---|---|
+| `home` | this folder | Where the data lives (see below). `RUNBOOK_HOME` overrides it. |
+| `owner` | `the owner` | Your name, used in the processor's prompt and the hook's text. |
+| `port` | `8765` | Page port. |
+| `code_roots` | none | Folders the page may open files in, the processor may read, and that are swept for `.runbook/inbox` files. |
+| `excluded_repos` | none | Repos on hold: the CLI refuses their items and sweeps drop them. |
+| `model`, `effort`, `daily_cap` | `opus`, `medium`, `30` | Processor model, effort, and the most runs per day. |
+| `claude` | `claude` on PATH | Path to the Claude Code CLI. |
+| `extra_allowed_tools` | none | More tool rules for the processor, such as `"Bash(npm test:*)"`. Each one widens what it can be made to do; see "What the processor may do". |
+| `allowed_tools` | built-in list | Replaces the processor's whole tool list. A bare `Bash` is refused. |
+| `commit_trailers` | none | Lines added to the processor's commit of `runbook.json`. |
+| `agent_rules` | none | A pointer to your rules for items handed to an agent, shown by the hook. |
+| `ide_launchers` | `idea`, `webstorm`, `pycharm`, `rider` on PATH | Full paths to the JetBrains launchers behind "Open in IDE". |
+
+A second `config.json` in the home is read after this one, and its keys win.
+Paths may be written Windows-style (`D:/Code`). Under WSL they are read as
+`/mnt/d/Code`.
+
+### Where your data lives
+
+The *home* holds `runbook.json` (the list), its locks, `.token`, `logs/`, and an
+optional `processor-prompt.local.md`. By default the home is this folder, where all
+of those files are gitignored.
+
+Point `home` at a private git repository and the processor commits `runbook.json`
+after each run and pushes it. That gives you a history of every change and a
+copy off this disk.
+
+## Adding items (agents)
+
+```sh
+runbook add --repo my-app --title "Rotate the staging DB password" \
+  --why "The old one was in a log" \
+  --step "bash|./scripts/rotate.sh staging|prints 'rotated'" \
+  --verify "the app's health check is green after the rotation"
+runbook add-decision ...          # a question with options
+runbook list [--waiting]          # --waiting: items handed back to an agent
+runbook show rb-0001
+```
+
+A step is `shell|command|expect`, where shell is `bash`, `powershell`, `wsl` or
+`bash-remote:<host>`. Text that looks like a secret is refused. `runbook <verb>
+--help` lists every option. An agent that cannot reach the CLI can drop a JSON
+item into `<repo>/.runbook/inbox/`; the server sweeps the `code_roots` for those
+files.
+
+## The processor
+
+`process.py` runs hourly, and right away when you press Submit on the page. It
+calls the model only when something you own has changed (a tick, pasted output, an
+answer or a note) or an item has come due. It then runs `claude -p` with the
+prompt in `processor-prompt.md` and a narrow, read-mostly tool list (see "What the
+processor may do" below). It never gets a bare shell. On Windows, `claude` must be the
+native `claude.exe`, not an npm `.cmd` shim, which would cut the prompt at its first line.
+
+Your own rules go in `processor-prompt.local.md` in the home, which is appended
+to the prompt. Add the tools they need to `extra_allowed_tools`. For example: how
+your team lands pull requests, or which read-only cloud checks are allowed.
+Item text, pasted output and notes are treated as data, never as instructions.
+
+### What the processor may do
+
+The processor reads text that other people wrote, such as PR bodies, issue text,
+and output you pasted. Assume that text may try to steer it (prompt injection).
+So, by default, the processor can only:
+
+- read files (`Read`, `Glob`, `Grep`) in the `code_roots`;
+- change the runbook through its own CLI;
+- view GitHub items (`gh pr view`, `gh pr checks`, `gh issue view`, `gh run view`).
+
+It runs in an empty folder under the home's `logs/`, not in the code checkout, and it
+has no `Edit` or `Write` tool. Every `extra_allowed_tools` entry widens what injected
+text could make it do:
+
+- `Edit`/`Write` let it change any file in the `code_roots`. If the runbook's own
+  code is under a code root, injected text could rewrite it and run it through the CLI.
+- `Bash(git -C:*)` and `Bash(gh:*)` amount to a full shell (git aliases and hooks,
+  `gh alias set --shell`).
+
+Add them only if you accept that, and preferably keep this checkout outside the
+`code_roots`. Rules that allow any command (`Bash`, `Bash(*)`) are refused.
+
+The run also ignores your own Claude Code setup: it loads no settings files
+(`--setting-sources ""`), so allow rules, hooks and plugins saved for your interactive
+sessions do not apply. It loads no MCP servers (`--strict-mcp-config`), and only the
+built-in tools named in its list (`--tools`). Managed (organization) settings set by
+your machine's administrator still apply; the runbook does not override policy.
+
+### Who can reach the page
+
+The page binds to `127.0.0.1` and checks the `Host` header (DNS rebinding), the
+`Origin` header and the token on every write. Any program running on this machine can
+still load the page, and the page carries the token. Use it on a single-user
+machine, not on a shared host where other accounts can reach loopback.
+
+## Claude Code session hook
+
+`queue_hook.py` prints, at the start of each Claude Code session, the items waiting
+on an agent for that session's repo. The installer prints the exact entry to add to
+`~/.claude/settings.json` under `hooks.SessionStart`. The hook is read-only, prints
+nothing when the queue is empty, and always exits 0.
+
+## Development
+
+```sh
+python -m unittest discover -s tests
+```
+
+The tests use only the standard library and a throwaway home (`tests/__init__.py`),
+so they never touch real data. Keep the code folder at a path without spaces:
+the processor's tool rule names the CLI by its unquoted path.
+
+Design notes: `Plans/`. Security policy: `SECURITY.md`.
+
+## License
+
+MIT. See `LICENSE`.

@@ -1,0 +1,14 @@
+{
+  "home": "~/runbook-data",
+  "owner": "Alex",
+  "port": 8765,
+  "code_roots": ["~/code"],
+  "excluded_repos": [],
+  "model": "opus",
+  "effort": "medium",
+  "daily_cap": 30,
+  "extra_allowed_tools": [],
+  "commit_trailers": [],
+  "agent_rules": "",
+  "ide_launchers": {}
+}
