@@ -135,7 +135,8 @@ Add them only if you accept that, and preferably keep this checkout outside the
 The run also ignores your own Claude Code setup: it loads no settings files
 (`--setting-sources ""`), so allow rules, hooks and plugins saved for your interactive
 sessions do not apply. It loads no MCP servers (`--strict-mcp-config`), and only the
-built-in tools named in its list (`--tools`).
+built-in tools named in its list (`--tools`). Managed (organization) settings set by
+your machine's administrator still apply; the runbook does not override policy.
 
 ### Who can reach the page
 
