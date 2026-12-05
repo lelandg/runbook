@@ -272,7 +272,7 @@ def _build_add(args) -> dict:
         raise Refused("add needs at least one --step")
     texts = _shared_texts(args) + [args.verify, args.rollback or ""]
     for s in steps:
-        texts += [s["cmd"], s["expect"], s["prompts"]]
+        texts += [s["shell"], s["cmd"], s["expect"], s["prompts"]]
     _check_text(texts)
     item = {"repo": args.repo, "title": args.title, "why": args.why, "kind": "steps",
             "steps": steps, "verify": args.verify}
@@ -388,7 +388,7 @@ def _run(args, state_path: Path, cwd: Path | None) -> int:
         note = _redacted(args.note)
         # A command is never redacted (that would leave a broken command): it is refused.
         steps = [_parse_step(s) for s in args.step]
-        _check_text([t for s in steps for t in (s["cmd"], s["expect"])])
+        _check_text([t for s in steps for t in (s["shell"], s["cmd"], s["expect"])])
 
         def fn(state):
             it = _find(state, args.id)

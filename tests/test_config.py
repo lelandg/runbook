@@ -124,6 +124,18 @@ class AdversarialFixes(unittest.TestCase):
         i = granted.index("--disallowedTools")
         self.assertNotIn("Edit", granted[i + 1:granted.index("--output-format")])
 
+    def test_a_secret_in_the_step_shell_is_refused(self):
+        import io
+        import runbook
+        with tempfile.TemporaryDirectory() as d:
+            state = Path(d) / "runbook.json"
+            shell = "bash-remote:" + "pass" + "word=" + "x7Hq2mPz9w"
+            with mock.patch("sys.stderr", io.StringIO()):
+                code = runbook.main(["add", "--repo", "r", "--title", "t", "--why", "w",
+                                     "--step", f"{shell}|echo hi|hi", "--verify", "v"], state)
+            self.assertEqual(code, 2)
+            self.assertEqual(rblib.load(state)["items"], [])
+
     def test_inbox_file_appears_whole(self):
         import runbook
         with tempfile.TemporaryDirectory() as d:
