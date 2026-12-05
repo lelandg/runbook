@@ -24,3 +24,12 @@ Scripts/githooks/usage/
 *.swp
 .DS_Store
 Thumbs.db
+
+# runbook: machine settings and live data. Commit only the *.example copies.
+/config.json
+/processor-prompt.local.md
+/runbook.json
+*.lock
+*.lock.break
+/.token
+/logs/
