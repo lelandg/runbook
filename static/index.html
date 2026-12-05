@@ -1,0 +1,1171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runbook</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f1f3f5; --panel: #ffffff; --sub: #f5f6f8; --text: #14181d; --muted: #3d4651; --line: #7d8795;
+  --accent: #0b4fc4; --accent-text: #ffffff; --danger: #a1160f; --danger-bg: #fdeceb;
+  --ok: #0f5f27; --warn: #6b4500; --warn-bg: #fff4d6; --code-bg: #eef1f5; --focus: #b35900;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1014; --panel: #171b22; --sub: #1f252e; --text: #f4f6f9; --muted: #c9d0da; --line: #6b7686;
+    --accent: #8fb8ff; --accent-text: #08111f; --danger: #ffaaa2; --danger-bg: #3a1a18;
+    --ok: #86e3a5; --warn: #ffd480; --warn-bg: #33270d; --code-bg: #07090c; --focus: #ffb454;
+  }
+}
+* { box-sizing: border-box; }
+html { font-size: 112.5%; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 1rem/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+header.top { position: sticky; top: 0; z-index: 5; background: var(--panel);
+  border-bottom: 2px solid var(--line); padding: .5rem 1rem; }
+header.top .in { max-width: 62rem; margin: 0 auto; display: flex; flex-wrap: wrap;
+  gap: .25rem 1.25rem; align-items: baseline; }
+header.top h1 { font-size: 1.3rem; margin: 0; }
+#counts { font-weight: 700; }
+#lastcheck { color: var(--muted); }
+#banner { background: var(--danger-bg); color: var(--danger); border-bottom: 2px solid var(--danger);
+  padding: .5rem 1rem; font-weight: 700; }
+#banner[hidden] { display: none; }
+main { max-width: 62rem; margin: 0 auto; padding: 1rem 1rem 7rem; }
+h2.group { font-size: 1.15rem; letter-spacing: .04em; margin: 1.75rem 0 .25rem;
+  border-bottom: 2px solid var(--line); padding-bottom: .2rem; }
+h3.repo { font-size: 1.05rem; margin: 1rem 0 .4rem; color: var(--accent); }
+article.item { background: var(--panel); border: 1px solid var(--line); border-radius: .6rem;
+  padding: .9rem 1rem; margin: 0 0 .9rem; }
+article.item.urgent { border-left: .4rem solid var(--danger); }
+article.item.problem { border-left: .4rem solid var(--warn); }
+article.item.done { border-left: .4rem solid var(--ok); }
+article.item.gated { border-style: dashed; }
+article.item article.item { background: var(--sub); margin: .3rem 0 .9rem; }
+.titlerow { display: flex; gap: .75rem; align-items: flex-start; }
+.titlerow input[type=checkbox] { width: 1.7rem; height: 1.7rem; margin: .1rem 0 0; flex: none; accent-color: var(--accent); }
+.titlerow label { min-width: 0; font-weight: 700; font-size: 1.1rem; line-height: 1.4; overflow-wrap: anywhere; }
+a { color: var(--accent); overflow-wrap: anywhere; }
+.tag { display: inline-block; font-size: .8rem; font-weight: 700; padding: .05rem .5rem; border-radius: .7rem;
+  border: 1px solid var(--muted); color: var(--muted); margin-left: .4rem; vertical-align: middle; overflow-wrap: anywhere; }
+.tag.after, .tag.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
+.tag.ok { color: var(--ok); border-color: var(--ok); }
+.tag.decide { color: var(--accent); border-color: var(--accent); margin: .25rem 0 0; flex: none; }
+.body { min-width: 0; margin-top: .5rem; }
+.field { margin: .4rem 0; overflow-wrap: anywhere; }
+.idline { color: var(--muted); font-size: .9rem; margin: .2rem 0 .5rem; overflow-wrap: anywhere; }
+.subhead { font-weight: 700; margin: .9rem 0 .2rem; }
+ol.steps { list-style: none; padding: 0; margin: .6rem 0; }
+/* 2026-12-02: a long list of commands scrolls inside the card, so the Output box
+   stays right under it instead of a screen or more further down. */
+ol.steps { max-height: max(14rem, 55vh); overflow-y: auto; }
+ol.steps.scrolls { border: 1px dashed var(--line); border-radius: .5rem; padding: 0 .5rem; }
+.cmd { border: 1px solid var(--line); border-radius: .5rem; margin: .7rem 0; padding: .6rem .7rem; background: var(--sub); }
+.cmdbar { display: flex; flex-wrap: wrap; gap: .5rem .6rem; align-items: center; }
+.cmdbar .num { font-weight: 700; }
+.shell { font-size: .9rem; font-weight: 700; border: 1px solid var(--muted); border-radius: .3rem; padding: .05rem .45rem; }
+pre { margin: .5rem 0 .2rem; padding: .6rem .7rem; background: var(--code-bg); color: var(--text); border: 1px solid var(--line);
+  border-radius: .4rem; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: 1rem/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; max-width: 100%; }
+pre.cmdtext { cursor: copy; }
+.note { color: var(--muted); overflow-wrap: anywhere; }
+button { font: inherit; font-weight: 600; padding: .45rem 1rem; border: 2px solid var(--line); background: var(--panel);
+  color: var(--text); border-radius: .5rem; cursor: pointer; min-height: 2.75rem; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { cursor: not-allowed; opacity: .7; border-style: dashed; }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+button.danger { color: var(--danger); border-color: var(--danger); }
+button.chip { font: .95rem/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; min-height: 2.75rem; padding: .3rem .6rem;
+  margin: .15rem .1rem; vertical-align: middle; background: var(--code-bg); border-width: 1px; border-color: var(--accent); cursor: copy;
+  overflow-wrap: anywhere; text-align: left; }
+textarea, input[type=text] { width: 100%; font: inherit; padding: .5rem .6rem; background: var(--bg);
+  color: var(--text); border: 2px solid var(--line); border-radius: .4rem; }
+textarea { min-height: 5rem; resize: vertical; }
+details { margin: .5rem 0; }
+summary { cursor: pointer; font-weight: 600; padding: .3rem 0; }
+.actions, .outhead { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .7rem; align-items: center; }
+.outhead { margin-bottom: .4rem; }
+.opts { border: 0; padding: 0; margin: .6rem 0; min-width: 0; }
+.opts legend { font-weight: 700; padding: 0; }
+.opt { display: flex; gap: .7rem; align-items: flex-start; margin: .45rem 0; padding: .6rem .7rem;
+  border: 2px solid var(--line); border-radius: .5rem; cursor: pointer; }
+.opt.on { border-color: var(--accent); background: var(--sub); }
+.opt input { width: 1.4rem; height: 1.4rem; margin: .15rem 0 0; flex: none; accent-color: var(--accent); }
+.opt .note { display: block; font-weight: 400; }
+.agentnote { border-left: .4rem solid var(--accent); background: var(--sub); border-radius: .4rem;
+  padding: .5rem .8rem; margin: .6rem 0; overflow-wrap: anywhere; }
+.agentnote.problem { border-left-color: var(--danger); background: var(--danger-bg); }
+.later, .donelog, .help { margin-top: 1.25rem; }
+.later > summary, .donelog > summary { font-weight: 700; font-size: 1.05rem; letter-spacing: .04em; }
+.help ul { margin: .3rem 0; padding-left: 1.2rem; }
+.donelog li { margin: .4rem 0; overflow-wrap: anywhere; }
+.panes { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.5rem; }
+@media (max-width: 760px) { .panes { grid-template-columns: 1fr; } }
+.pane { background: var(--panel); border: 1px solid var(--line); border-radius: .6rem; padding: .9rem; min-width: 0; }
+.pane h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+.pane ul { list-style: none; padding: 0; margin: 0 0 .6rem; }
+.pane li { margin: .5rem 0; overflow-wrap: anywhere; }
+#submit { position: fixed; right: 1rem; bottom: 1rem; z-index: 6; padding: .7rem 1.5rem; font-weight: 700; font-size: 1.1rem;
+  background: var(--accent); color: var(--accent-text); border-color: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+#submitstatus { position: fixed; right: 1rem; bottom: 5rem; z-index: 6; max-width: min(28rem, calc(100vw - 2rem));
+  background: var(--panel); border: 2px solid var(--line); border-radius: .5rem; padding: .5rem .8rem; overflow-wrap: anywhere;
+  max-height: 60vh; overflow-y: auto; }
+#submitstatus:empty { display: none; }
+#submitstatus ul { margin: .2rem 0; padding-left: 1.1rem; }
+#submitstatus li { margin: .3rem 0; }
+#toast { position: fixed; left: 1rem; bottom: 1rem; z-index: 7; max-width: min(28rem, calc(100vw - 9rem));
+  background: var(--panel); border: 2px solid var(--warn); color: var(--text); border-radius: .5rem; padding: .5rem .8rem; overflow-wrap: anywhere; }
+#toast:empty { display: none; }
+.empty { color: var(--muted); }
+.empty.stuck, details.stuck > summary { color: var(--warn); font-weight: 700; }
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <h1>Runbook</h1><span id="counts"></span><span id="lastcheck"></span>
+</div></header>
+<div id="banner" role="alert" hidden></div>
+<main id="app"></main>
+<div id="submitstatus" role="status" aria-live="polite"></div>
+<button id="submit" type="button">Submit</button>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+const TOKEN = "{{TOKEN}}";
+const BUILD = "{{BUILD}}";          // hash of this page; the server sends the current one back
+
+let S = null;                       // latest state from the server
+const drafts = new Map();           // key -> unsaved text
+const timers = new Map();           // key -> {t, run}
+const senders = new Map();          // key -> run; outlives a failed save so it can be retried
+const openKeys = new Set();         // <details> the user has opened ("!key" = closed on purpose)
+let queue = Promise.resolve();
+let submitting = null;              // {prevAt, started}
+let pollTimer = null;
+
+const $ = (id) => document.getElementById(id);
+
+// 2026-11-18: a URL anywhere in runbook text is a clickable link. Only
+// http(s) becomes an <a>; trailing sentence punctuation stays outside the link.
+const URL_RE = /https?:\/\/[^\s<>"'`]+/g;
+const NO_LINKS = new Set(["TEXTAREA", "BUTTON", "OPTION", "INPUT"]);
+function linkify(text) {
+  const s = String(text), frag = document.createDocumentFragment();
+  let at = 0;
+  for (const m of s.matchAll(URL_RE)) {
+    let url = m[0];
+    while (/[.,;:!?)\]}]$/.test(url) && !(url.endsWith(")") && url.includes("("))) url = url.slice(0, -1);
+    if (m.index > at) frag.append(document.createTextNode(s.slice(at, m.index)));
+    const a = document.createElement("a");
+    a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = url;
+    frag.append(a);
+    at = m.index + url.length;
+  }
+  if (at < s.length) frag.append(document.createTextNode(s.slice(at)));
+  return frag;
+}
+
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  const links = !NO_LINKS.has(e.tagName);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") { if (links) e.replaceChildren(linkify(v)); else e.textContent = v; }
+    else if (k === "rich") e.replaceChildren(rich(v));
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, "");
+    else e.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid !== null && kid !== undefined && kid !== false)
+    e.append(kid.nodeType ? kid : links ? linkify(kid) : document.createTextNode(String(kid)));
+  return e;
+}
+
+// 2026-11-22: nothing on this page needs selecting with the mouse or retyping
+// (accessibility: everything copyable has a Copy button).
+// Text an author wrapped in `backticks` becomes a button that copies it.
+function rich(text) {
+  const frag = document.createDocumentFragment();
+  String(text === null || text === undefined ? "" : text).split("`").forEach((part, n, all) => {
+    const code = n % 2 === 1 && n < all.length - 1 && part.trim();
+    if (!code) { frag.append(linkify(n % 2 === 1 ? "`" + part : part)); return; }
+    const b = el("button", { type: "button", class: "chip", text: part, title: "Click to copy",
+      "aria-label": "Copy " + part, onclick: () => copyText(part, b) });
+    frag.append(b);
+  });
+  return frag;
+}
+function field(label, text) {
+  const p = el("p", { class: "field" }, el("strong", { text: label + ": " }));
+  p.append(rich(text));
+  return p;
+}
+
+function localDate() {
+  const d = new Date(), p = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+function hhmm(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return "?";
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
+// 2026-12-01: the page said "nothing for you to do" for a week while no agent had
+// picked the work up. A handed-off item now says how long it has waited, and after a day
+// it stops looking finished.
+const STALE_HANDOFF_H = 24;
+function handoffHours(item) {
+  const t = Date.parse((item && item.handed_at) || "");
+  return isNaN(t) ? null : Math.max(0, (Date.now() - t) / 36e5);
+}
+function agoText(h) {
+  if (h < 1) return "under an hour";
+  if (h < 48) { const n = Math.floor(h); return n + (n === 1 ? " hour" : " hours"); }
+  return Math.floor(h / 24) + " days";
+}
+function withClaudeTag(item) {
+  const h = handoffHours(item);
+  if (h === null) return { cls: "tag ok", text: "with Claude: nothing for you to do" };
+  if (h < STALE_HANDOFF_H) return { cls: "tag ok", text: "with Claude for " + agoText(h) + ": nothing for you to do" };
+  return { cls: "tag warn", text: "with Claude for " + agoText(h) + ", not done yet" };
+}
+function withClaudeSummary(list) {
+  const hs = list.map(handoffHours).filter((h) => h !== null);
+  const oldest = hs.length ? Math.max(...hs) : null;
+  return { n: list.length, oldest, stale: oldest !== null && oldest >= STALE_HANDOFF_H };
+}
+function emptyText(wc) {
+  if (!wc.n) return "Nothing is waiting on you.";
+  return "Nothing for you to do right now. " + wc.n + (wc.n === 1 ? " item is" : " items are") + " with Claude"
+    + (wc.oldest === null ? "" : "; the oldest has waited " + agoText(wc.oldest)) + ".";
+}
+function dayOf(iso) { return String(iso || "").slice(0, 10); }
+
+// ---------------------------------------------------------------- feedback
+let toastTimer = null;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.textContent = ""; }, 6000);
+}
+function banner(msg) {
+  const b = $("banner");
+  b.hidden = !msg;
+  b.textContent = msg || "";
+}
+
+// ---------------------------------------------------------------- api
+// 2026-11-20: a tab left open across a fix kept running the old code and
+// kept losing the user's notes. Every reply names the server's page build; a tab on
+// another build reloads itself once nothing unsaved is left, and says so until then.
+let stale = false;
+function checkBuild(res) {
+  const now = res.headers.get("X-Runbook-Build");
+  if (!now || now === BUILD || BUILD.startsWith("{{")) return;
+  stale = true;
+  if (!drafts.size && !timers.size && !textFocused()) { location.reload(); return; }
+  banner("This page is out of date. Send or save what you typed, then reload (Ctrl+F5).");
+}
+function rawFetch(method, path, body) {
+  const opts = { method, headers: { "X-Runbook-Page": BUILD } };
+  if (method !== "GET") {
+    opts.headers["Content-Type"] = "application/json";
+    opts.headers["X-Runbook-Token"] = TOKEN;
+    opts.body = JSON.stringify(body || {});
+  }
+  return fetch(path, opts).then((res) => { checkBuild(res); return res; });
+}
+
+async function loadState() {
+  let res;
+  try { res = await rawFetch("GET", "/api/state"); }
+  catch (e) { banner("The runbook service is unreachable. Is server.py running?"); return false; }
+  if (res.status === 503) { banner("The runbook state file is corrupt or busy (503). Fix it from the CLI."); return false; }
+  if (!res.ok) { banner("The runbook service returned " + res.status + "."); return false; }
+  S = await res.json();
+  if (Array.isArray(S.excluded_repos)) excluded = new Set(S.excluded_repos.map((r) => String(r).trim().toLowerCase()));
+  if (!stale) banner("");
+  return true;
+}
+
+// Repos kept off the page (config.json excluded_repos; TerminalBuddy since 2026-11-21).
+let excluded = new Set();
+function visibleItems() {
+  return S.items.filter((i) => !excluded.has(String(i.repo || "").trim().toLowerCase()));
+}
+
+// One write at a time, so each carries the version the previous one produced.
+function write(method, path, extra, retryOnStale) {
+  const job = queue.then(async () => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let res;
+      try { res = await rawFetch(method, path, Object.assign({ version: S.version }, extra)); }
+      catch (e) { banner("The runbook service is unreachable. Is server.py running?"); return null; }
+      if (res.status === 409) {
+        await loadState();
+        updateHeader();
+        if (retryOnStale && attempt === 0) continue;   // idempotent write (text, tick, choice, dismiss): resend once on the fresh version
+        toast("The runbook changed underneath you; reloaded.");
+        renderIfIdle();
+        return null;
+      }
+      if (res.status === 503) { banner("The runbook state file is corrupt or busy (503)."); return null; }
+      if (!res.ok) {
+        let msg = res.status;
+        try { msg = (await res.json()).error || msg; } catch (e) { /* keep the status */ }
+        toast("Not saved: " + msg);
+        return null;
+      }
+      const data = await res.json().catch(() => null);
+      if (!stale) banner("");
+      if (data && data.state) S = data.state;
+      if (data && data.redacted && data.redacted.length)
+        toast("removed a " + data.redacted.join(", ") + " from your paste");
+      return data || {};
+    }
+    return null;
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+
+function patchItem(id, fields, retry) {
+  return write("PATCH", "/api/items/" + encodeURIComponent(id), { fields }, retry);
+}
+
+// ---------------------------------------------------------------- autosave
+function autosaveField(key, initial, send) {
+  const value = drafts.has(key) ? drafts.get(key) : initial;
+  const run = async () => {
+    timers.delete(key);
+    if (!drafts.has(key)) return;
+    const sent = drafts.get(key);
+    let r = null;
+    try { r = await send(sent); }
+    catch (e) { r = null; }  // e.g. a non-JSON reply while reloading on 409: keep the draft
+    if (r) {
+      if (drafts.get(key) === sent) drafts.delete(key);
+      updateHeader();
+    }
+  };
+  senders.set(key, run);
+  return {
+    value,
+    onInput(text) {
+      drafts.set(key, text);
+      const old = timers.get(key);
+      if (old) clearTimeout(old.t);
+      timers.set(key, { t: setTimeout(run, 600), run });
+    },
+    onBlur() { const x = timers.get(key); if (x) { clearTimeout(x.t); x.run(); } },
+  };
+}
+
+// Autosaved drafts not yet stored. The "new note" box is sent by hand, has no
+// sender, and never counts: an unsent note must not block Submit or a tick.
+// Nor does a draft whose item left the list (verified, dismissed): its save can
+// only 404. Its text stays in drafts (the unload warning still sees it) and is
+// shown once in a toast and the console so it can be copied.
+const orphansShown = new Set();
+function isOrphan(key) {
+  if (key === "notes_self" || !S || !S.items) return false;
+  const id = key.slice(0, key.lastIndexOf(":"));
+  return !S.items.some((i) => i.id === id);
+}
+function unsaved() {
+  return Array.from(drafts.keys()).filter((k) => {
+    if (!senders.has(k)) return false;
+    if (!isOrphan(k)) return true;
+    if (!orphansShown.has(k)) {
+      orphansShown.add(k);
+      console.warn("Unsaved text for " + k + " (the item left the list):\n" + drafts.get(k));
+      toast("Kept your unsaved text for " + k + " (item left the list); copy it from the browser console.");
+    }
+    return false;
+  });
+}
+
+// Send every unsaved draft, including one whose earlier save failed (its timer
+// is gone, the draft is not). Resolves true only when nothing is left unsaved.
+async function flushAll() {
+  for (const [, x] of Array.from(timers)) clearTimeout(x.t);
+  timers.clear();
+  await Promise.all(unsaved().map((k) => senders.get(k)()));
+  await queue;
+  return unsaved().length === 0;
+}
+
+// Run fn only once every edit is stored, so a tick or Submit never outruns lost text.
+// A recovery action (reopening an item) still runs: a draft on an item another tab
+// closed is refused (423) until it is reopened, so waiting for it would deadlock.
+function afterFlush(fn, recovery) {
+  return flushAll().then((saved) => {
+    if (!saved && !recovery) { toast("Not done: " + unsaved().length + " edit(s) did not save. Try again."); return null; }
+    return fn();
+  });
+}
+
+// ---------------------------------------------------------------- rendering
+function textFocused() {
+  const a = document.activeElement;
+  return !!a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && a.type === "text"));
+}
+// What the page shows, minus the header-only fields. A poll redraws only when
+// this changes, so an idle 30 s poll never moves the page under the reader.
+let renderedSig = null;
+function viewSig() {
+  if (!S) return null;
+  const { last_run, version, last_processed, processed_hash, attempted_hash,
+          runs_today, error_streak, owner_rev, ...shown } = S;
+  // The hour is part of it so the "with Claude for N hours" text does not go stale.
+  return localDate() + "T" + new Date().getHours() + "|" + JSON.stringify(shown);
+}
+function renderIfIdle() {
+  if (textFocused() || viewSig() === renderedSig) return;
+  renderAll();
+}
+
+function updateHeader() {
+  if (!S) return;
+  const mine = visibleItems().filter((i) => !i.waiting_on);
+  const todo = mine.filter((i) => i.kind !== "decision" && i.state === "open").length;
+  const decide = mine.filter((i) => i.kind === "decision" && !i.chosen && !i.other).length;
+  const prob = S.items.filter((i) => i.state === "problem").length;
+  const handed = visibleItems().filter((i) => i.waiting_on).length;
+  $("counts").textContent = todo + " to do · " + decide + " to decide · " + prob + " problem"
+    + (handed ? " · " + handed + " with Claude" : "");
+  const lr = S.last_run;
+  $("lastcheck").textContent = lr && lr.at
+    ? "last check " + hhmm(lr.at) + (lr.result ? " (" + lr.result + ")" : "")
+    : "no check yet";
+}
+
+// An item waits only on work that is still the user's to do. An answered decision, a ticked
+// item and one handed to an agent no longer hold them up (2026-11-23: rb-0056 showed
+// "waits for rb-0035" for a week after they had answered rb-0035).
+function stillBlocks(i) {
+  if (!i || i.state === "done" || i.waiting_on) return false;
+  return !(i.kind === "decision" && (i.chosen || i.other));
+}
+
+function gatedBy(item) {
+  const byId = new Map(S.items.map((i) => [i.id, i]));
+  return (item.after || []).filter((a) => stillBlocks(byId.get(a)));
+}
+
+function shellLabel(sh) {
+  if (sh === "wsl") return "WSL";
+  if (sh === "powershell") return "PowerShell";
+  if (typeof sh === "string" && sh.startsWith("bash-remote:")) return "ssh " + sh.slice(12);
+  return String(sh || "shell");
+}
+
+function legacyCopy(text) {
+  const t = document.createElement("textarea");
+  t.value = text;
+  t.setAttribute("readonly", "");
+  t.style.position = "fixed"; t.style.opacity = "0";
+  document.body.append(t);
+  t.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  t.remove();
+  return ok;
+}
+async function copyText(text, btn) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; }
+  catch (e) { ok = legacyCopy(text); }
+  if (!ok) { toast("Not copied: the browser refused. Click the page once, then press Copy again."); return false; }
+  if (btn) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    btn.textContent = "Copied";
+    setTimeout(() => { btn.textContent = btn.dataset.label; }, 1500);
+  }
+  return true;
+}
+
+// The same command, wrapped so that what it prints is also put on the clipboard
+// when it finishes: the user then presses Paste instead of selecting terminal text.
+// Only for local shells with a clipboard, and never for a command that asks
+// questions (its output is piped, so a prompt would not show).
+function captureCmd(shell, cmd) {
+  const oneLine = !/[\n#]/.test(cmd);
+  if (shell === "powershell")
+    // $rbOut is cleared first: a command that prints nothing must not leave the
+    // previous command's output on the clipboard to be pasted as this one's.
+    return "$rbOut = $null; " + (oneLine ? ". { " + cmd + " }" : ". {\n" + cmd + "\n}") +
+      " *>&1 | Tee-Object -Variable rbOut; if ($null -ne $rbOut -and @($rbOut).Count) { $rbOut | Out-String -Width 4096 | Set-Clipboard }" +
+      " else { Set-Clipboard '(no output)' }";
+  if (shell === "wsl")
+    // Not a pipeline: that would run the command in a subshell and lose its `export` and `cd`.
+    return "{\n" + cmd + "\n} > >(tee /dev/tty | iconv -f UTF-8 -t UTF-16LE | clip.exe) 2>&1; wait $! 2>/dev/null";
+  return "";
+}
+
+function detailsEl(key, summary, startOpen, ...kids) {
+  const d = el("details", null, el("summary", { text: summary }), ...kids);
+  if (openKeys.has(key) || (startOpen && !openKeys.has("!" + key))) d.open = true;
+  d.addEventListener("toggle", () => {
+    if (d.open) { openKeys.add(key); openKeys.delete("!" + key); }
+    else { openKeys.delete(key); openKeys.add("!" + key); }
+  });
+  return d;
+}
+
+// 2026-11-23: a step that only opens a web page is a link, not a command to
+// copy; a `code <path>` step is not a command the user can always use (VS Code may not be their
+// editor), so it becomes Open in IDE (the server starts the right JetBrains IDE) and
+// Copy path.
+const URL_STEP = /^\s*(?:Start-Process\s+|start\s+|open\s+)?["']?(https?:\/\/[^\s"'<>]+)["']?\s*$/i;
+// One path and nothing else: quoted, or unquoted with no shell operators and no ` -flag`.
+const CODE_STEP = /^\s*(?:code|code\.cmd|idea|webstorm|pycharm)\s+(?:"([A-Za-z]:[\\/][^"\n]*)"|([A-Za-z]:[\\/](?:(?!\s-)[^"';|&<>\n])*?))\s*$/i;
+
+function linkStep(o, url) {
+  const a = el("a", { href: url, target: "_blank", rel: "noopener noreferrer", class: "steplink", text: url });
+  const bar = el("div", { class: "cmdbar" }, el("span", { class: "num", text: o.title }),
+    el("span", { class: "shell", text: "open this page" }));
+  const box = el("div", { class: "cmd" }, bar, el("p", { class: "linkline" }, a));
+  if (o.expect) box.append(field("You should see", o.expect));
+  return box;
+}
+
+function openInIde(path, btn) {
+  btn.disabled = true;
+  return rawFetch("POST", "/api/open-in-ide", { path })
+    .then(async (res) => {
+      const data = await res.json().catch(() => ({}));
+      toast(res.ok ? "Opening in " + (data.ide || "your IDE") + "." : "Could not open it: " + (data.error || res.status) + ". Use Copy path.");
+    })
+    .catch(() => toast("The runbook service is unreachable; use Copy path."))
+    .finally(() => { btn.disabled = false; });
+}
+
+function fileStep(o, path) {
+  const open = el("button", { type: "button", class: "primary", text: "Open in IDE", disabled: o.locked,
+    "data-fk": o.key + ":ide", "aria-label": "Open " + path + " in the IDE" });
+  open.addEventListener("click", () => openInIde(path, open));
+  const copy = el("button", { type: "button", text: "Copy path", disabled: o.locked,
+    "data-fk": o.key + ":path", onclick: () => copyText(path, copy) });
+  const bar = el("div", { class: "cmdbar" }, el("span", { class: "num", text: o.title }),
+    el("span", { class: "shell", text: "open this file" }), open, copy);
+  const pre = el("pre", { class: "cmdtext" });
+  pre.textContent = path;
+  const box = el("div", { class: "cmd" }, bar, pre);
+  if (o.expect) box.append(field("You should see", o.expect));
+  return box;
+}
+
+// Every command the user runs is one of these: a box with its own Copy button.
+function cmdBox(o) {
+  const u = URL_STEP.exec(o.cmd || "");
+  if (u) return linkStep(o, u[1]);
+  const f = CODE_STEP.exec(o.cmd || "");
+  if (f) return fileStep(o, (f[1] || f[2]).trim());
+  const copy = el("button", { type: "button", class: "primary", text: "Copy", disabled: o.locked,
+    "data-fk": o.key + ":copy", "aria-label": "Copy the " + o.title + " command",
+    onclick: () => copyText(o.cmd, copy) });
+  const bar = el("div", { class: "cmdbar" }, el("span", { class: "num", text: o.title }),
+    o.shell ? el("span", { class: "shell", text: "run in " + shellLabel(o.shell) }) : null, copy);
+  const cap = o.prompts ? "" : captureCmd(o.shell, o.cmd);
+  if (cap) {
+    const b = el("button", { type: "button", text: "Copy + capture output", disabled: o.locked,
+      "data-fk": o.key + ":cap",
+      title: "Copies the same command, wrapped so its output lands on the clipboard when it finishes. Then press Paste.",
+      onclick: () => copyText(cap, b) });
+    bar.append(b);
+  }
+  const pre = el("pre", { class: "cmdtext", title: "Click to copy" });
+  pre.textContent = o.cmd;  // plain text: a URL inside a command is not a link
+  if (!o.locked) pre.addEventListener("click", () => copyText(o.cmd, copy));
+  const box = el("div", { class: "cmd" }, bar, pre);
+  if (o.expect) box.append(field("You should see", o.expect));
+  if (o.prompts) box.append(field("It will ask", o.prompts));
+  return box;
+}
+
+function stepsEl(item, locked, key, word) {
+  const ol = el("ol", { class: "steps", "data-sk": item.id + ":" + key,
+    "aria-label": (word === "Do" ? "Claude's steps" : "Steps") + " for " + item.title });
+  (item[key] || []).forEach((s, n) => {
+    ol.append(el("li", null, cmdBox({ key: item.id + ":" + key + ":" + n, title: word + " " + (n + 1),
+      shell: s.shell, cmd: s.cmd || "", expect: s.expect, prompts: s.prompts, locked })));
+  });
+  return ol;
+}
+
+function textInput(item, field, tag, locked, label, attrs) {
+  const key = item.id + ":" + field;
+  const a = autosaveField(key, item[field] || "", (text) => patchItem(item.id, { [field]: text }, true));
+  const e = el(tag, Object.assign({ "data-fk": key, "aria-label": label, disabled: locked }, attrs || {}));
+  e.value = a.value;
+  e.addEventListener("input", () => a.onInput(e.value));
+  e.addEventListener("blur", () => a.onBlur());
+  // 2026-11-20: Ctrl+C on a file in Explorer copies the file, not text, so
+  // pasting it did nothing. A browser never gets the folder, only the name: paste that.
+  e.addEventListener("paste", (ev) => {
+    const names = pastedFileNames(ev.clipboardData);
+    if (!names) return;
+    ev.preventDefault();
+    const at = typeof e.selectionStart === "number" ? e.selectionStart : e.value.length;
+    const end = typeof e.selectionEnd === "number" ? e.selectionEnd : at;
+    e.value = e.value.slice(0, at) + names + e.value.slice(end);
+    try { e.setSelectionRange(at + names.length, at + names.length); } catch (x) { /* not selectable */ }
+    a.onInput(e.value);
+  });
+  return e;
+}
+function pastedFileNames(cd) {
+  if (!cd || !cd.files || !cd.files.length) return "";
+  if ((cd.getData("text/plain") || "").trim()) return "";  // real text wins
+  return Array.from(cd.files).map((f) => f.name).filter(Boolean).join("\n");
+}
+
+// 2026-12-02: the user must control output fields; the page never resizes or scrolls them.
+// The page never sets a box's height, and a redraw or a paste keeps the size they
+// dragged it to and the line they scrolled it to. The same goes for a scrolled step list.
+const boxView = new Map();   // data-fk (text box) or data-sk (step list) -> {h, top, left}
+const VIEW_SEL = "textarea[data-fk], [data-sk]";
+function viewKey(n) { return n.getAttribute("data-sk") || n.getAttribute("data-fk"); }
+function saveView(n) {
+  if (!n.getClientRects().length) return;   // inside a closed <details>: nothing to keep
+  const v = { top: n.scrollTop, left: n.scrollLeft };
+  if (n.style.height) v.h = n.style.height;   // set only by their drag on the resize handle
+  boxView.set(viewKey(n), v);
+}
+function saveViews(root) {
+  for (const n of root.querySelectorAll(VIEW_SEL)) saveView(n);
+}
+// CodeRabbit (PR #8): the snapshot is kept current as the user scrolls or drags (listeners below
+// renderAll), so closing and reopening a <details> never brings back an older view.
+function saveIfView(ev) { const t = ev.target; if (t && t.matches && t.matches(VIEW_SEL)) saveView(t); }
+function restoreViews(root) {
+  for (const n of root.querySelectorAll(VIEW_SEL)) {
+    const v = boxView.get(viewKey(n));
+    if (v && v.h) n.style.height = v.h;
+    if (n.hasAttribute("data-sk")) markScroller(n);   // its border changes the scroll range
+    if (v) { n.scrollTop = v.top; n.scrollLeft = v.left; }
+  }
+}
+// A step list that is taller than its box gets a border and keyboard focus, so it can be
+// scrolled with the arrow keys as well as the wheel.
+function markScroller(n) {
+  const scrolls = n.getClientRects().length > 0 && n.scrollHeight > n.clientHeight + 1;
+  n.classList.toggle("scrolls", scrolls);
+  if (scrolls) n.setAttribute("tabindex", "0");
+  else n.removeAttribute("tabindex");
+}
+function setKeepingView(box, text) {
+  const top = box.scrollTop, left = box.scrollLeft;
+  box.value = text;
+  box.scrollTop = top;
+  box.scrollLeft = left;
+}
+
+function pasteInto(first, replace) {
+  return async () => {
+    const fk = first.getAttribute("data-fk");
+    // Reading the clipboard can take a while (a permission prompt). A poll may redraw
+    // the card meanwhile; writing to the old, detached box would save stale text over
+    // what another tab stored. Always use the box that is on the page now.
+    const live = () => Array.from(document.querySelectorAll("[data-fk]"))
+      .find((n) => n.getAttribute("data-fk") === fk) || null;
+    let text = "";
+    try { text = await navigator.clipboard.readText(); }
+    catch (e) {
+      const b = live();
+      if (b) b.focus();
+      toast("The browser blocked reading the clipboard. The box has the cursor: press Ctrl+V.");
+      return;
+    }
+    if (!text.trim()) { toast("The clipboard has no text."); return; }
+    const box = live();
+    if (!box || box.disabled) { toast("Not pasted: this item changed while the clipboard was read. Press Paste again."); return; }
+    setKeepingView(box, replace || !box.value.trim() ? text : box.value.replace(/\s*$/, "\n") + text);
+    box.dispatchEvent(new Event("input"));
+    box.dispatchEvent(new Event("blur"));   // save now, not on the next keystroke
+    toast(replace ? "Pasted; it replaced what was in the box." : "Pasted at the end of the box.");
+  };
+}
+
+// 2026-11-23: Problem must reach the processor with the output. Copy + capture
+// leaves it on the clipboard, so an empty Output box takes the clipboard first.
+async function problemWithOutput(item, out) {
+  if (!String(out.value || "").trim() && navigator.clipboard && navigator.clipboard.readText) {
+    try {
+      const clip = await navigator.clipboard.readText();
+      // A poll may have redrawn the card while the permission prompt was open: write
+      // only to the box on the page now, and only if it is still empty and editable.
+      const live = Array.from(document.querySelectorAll("[data-fk]"))
+        .find((n) => n.getAttribute("data-fk") === item.id + ":output");
+      if (clip && clip.trim() && live && live.isConnected && !live.disabled && !String(live.value || "").trim()) {
+        setKeepingView(live, clip);
+        live.dispatchEvent(new Event("input"));
+        out = live;
+        toast("Put the clipboard (your captured output) in Output.");
+      }
+    } catch (e) { /* clipboard refused: the box stays as it is */ }
+  }
+  if (!String(out.value || "").trim()) toast("Output is empty: paste what you saw, so Claude can diagnose it.");
+  await afterFlush(() => patchItem(item.id, { state: "problem" }, true));
+  renderAll();
+}
+
+function itemEl(item, kids, parentRepo) {
+  const gate = gatedBy(item);
+  const isDone = item.state === "done";
+  const locked = isDone || gate.length > 0 || Boolean(item.waiting_on);
+  const isDecision = item.kind === "decision";
+  const cls = ["item"];
+  if (item.priority === "urgent") cls.push("urgent");
+  if (isDone) cls.push("done");
+  if (item.state === "problem") cls.push("problem");
+  if (gate.length) cls.push("gated");
+  const art = el("article", { class: cls.join(" "), "data-id": item.id });
+
+  const row = el("div", { class: "titlerow" });
+  if (isDecision) row.append(el("span", { class: "tag decide", text: "Decide" }));
+  const title = el("label", { for: isDecision ? null : "cb-" + item.id }, el("span", { text: item.title }));
+  if (parentRepo === null) title.append(el("span", { class: "tag", text: item.repo }));
+  if (item.priority === "urgent") title.append(el("span", { class: "tag warn", text: "urgent" }));
+  if (isDone) title.append(el("span", { class: "tag ok", text: "done, awaiting check" }));
+  if (item.state === "problem") title.append(el("span", { class: "tag warn", text: "problem" }));
+  if (gate.length) title.append(el("span", { class: "tag after", text: "waits for " + gate.join(", ") }));
+  if (item.waiting_on) { const t = withClaudeTag(item); title.append(el("span", { class: t.cls, text: t.text })); }
+  if (item.due) title.append(el("span", { class: "tag", text: "due " + item.due }));
+  row.append(title);
+  art.append(row);
+
+  const body = el("div", { class: "body" });
+  if (item.why) body.append(field("Why", item.why));
+  const elsewhere = parentRepo !== undefined && item.repo !== parentRepo ? " · " + item.repo : "";
+  body.append(el("div", { class: "idline",
+    text: item.id + elsewhere + (item.source ? " · from " + item.source : "") }));
+
+  // What Claude said last comes first: it is what the user acts on now.
+  if (item.agent_note || (item.agent_steps || []).length) {
+    const box = el("div", { class: "agentnote" + (item.state === "problem" ? " problem" : "") },
+      el("strong", { text: "Claude says: " }));
+    box.append(rich(item.agent_note || ""));
+    if ((item.agent_steps || []).length) box.append(stepsEl(item, locked, "agent_steps", "Do"));
+    body.append(box);
+  }
+
+  // 2026-11-22: a decision that belongs to a set of commands sits with them.
+  for (const k of kids || []) {
+    body.append(el("div", { class: "subhead",
+      text: k.kind === "decision" ? "Decide this first" : "Goes with this" }));
+    body.append(itemEl(k, null, item.repo));
+  }
+
+  if (isDecision && item.decision) {
+    const fs = el("fieldset", { class: "opts" }, el("legend", { text: "Choose one, then press Submit. A decision has no Done box." }));
+    (item.decision.options || []).forEach((o, n) => {
+      const id = "opt-" + item.id + "-" + n;
+      const r = el("input", { type: "radio", name: "dec-" + item.id, id, "data-fk": id, disabled: locked });
+      r.checked = item.chosen === o.label;
+      r.addEventListener("change", () => {
+        if (r.checked) afterFlush(() => patchItem(item.id, { chosen: o.label }, true)).then(() => renderAll());
+      });
+      const words = el("span", null, el("strong", { text: o.label + (o.recommended ? " (recommended)" : "") }));
+      if (o.detail) words.append(el("span", { class: "note", rich: o.detail }));
+      fs.append(el("label", { class: "opt" + (r.checked ? " on" : ""), for: id }, r, words));
+    });
+    fs.append(el("label", { class: "field", for: "oth-" + item.id, text: "Or say something else:" }));
+    fs.append(textInput(item, "other", "input", locked, "Other answer", { type: "text", id: "oth-" + item.id }));
+    body.append(fs);
+  } else {
+    body.append(stepsEl(item, locked, "steps", "Step"));
+    if (item.verify) body.append(field("Done when", item.verify));
+    if (item.rollback) body.append(detailsEl(item.id + ":rb", "To undo it", false,
+      cmdBox({ key: item.id + ":rb", title: "Undo", shell: "", cmd: item.rollback, prompts: "", locked: false })));
+  }
+
+  if (!isDecision) {
+    const out = textInput(item, "output", "textarea", locked, "Output or error text for " + item.title);
+    // 2026-11-23: the Done box sits with the Output box, where the work ends.
+    const cb = el("input", { type: "checkbox", id: "cb-" + item.id, "data-fk": item.id + ":cb",
+      disabled: gate.length > 0 || Boolean(item.waiting_on) });
+    cb.checked = isDone;
+    cb.addEventListener("change", () => {
+      const want = cb.checked ? "done" : "open";
+      afterFlush(() => patchItem(item.id, { state: want }, true), want === "open").then(() => renderAll());
+    });
+    body.append(el("div", { class: "outhead" },
+      el("label", { class: "donebox", for: "cb-" + item.id }, cb, el("span", { text: "Done" })),
+      el("strong", { text: "Output" }),
+      el("button", { type: "button", text: "Paste (replace)", disabled: locked, "data-fk": item.id + ":paste",
+        onclick: pasteInto(out, true) }),
+      el("button", { type: "button", text: "Paste (add)", disabled: locked, "data-fk": item.id + ":pasteadd",
+        onclick: pasteInto(out, false) })));
+    body.append(out);
+    const acts = el("div", { class: "actions" });
+    if (item.state === "problem") {
+      acts.append(el("button", { type: "button", text: "Back to open", "data-fk": item.id + ":open",
+        onclick: () => afterFlush(() => patchItem(item.id, { state: "open" }, true), true).then(() => renderAll()) }));
+    } else if (!isDone) {
+      acts.append(el("button", { type: "button", text: "Problem", disabled: gate.length > 0,
+        "data-fk": item.id + ":problem",
+        onclick: () => problemWithOutput(item, out) }));
+    }
+    body.append(acts);
+  }
+  if ((item.tags || []).includes("found-by-sweep")) {
+    body.append(el("div", { class: "actions" }, el("button", { type: "button", class: "danger", text: "Dismiss",
+      "data-fk": item.id + ":dismiss",
+      onclick: () => afterFlush(() => write("POST", "/api/items/" + encodeURIComponent(item.id) + "/dismiss", {}, true))
+        .then(() => renderAll()) })));
+  }
+  art.append(body);
+  return art;
+}
+
+// An item with `with` set is drawn inside the item it names (one level deep).
+// A missing parent, a self-link or a loop leaves it as a card of its own, and so
+// does a parent filed under LATER when the item itself is due (or the reverse).
+function familyOf(items, isLater) {
+  const when = isLater || (() => false);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const par = (i) => (i && i.with && i.with !== i.id && byId.has(i.with) ? byId.get(i.with) : null);
+  const kids = new Map(), tops = [];
+  for (const i of items) {
+    const p = par(i);
+    if (p && !par(p) && when(i) === when(p) && Boolean(i.waiting_on) === Boolean(p.waiting_on)) { if (!kids.has(p.id)) kids.set(p.id, []); kids.get(p.id).push(i); }
+    else tops.push(i);
+  }
+  return { tops, kids };
+}
+
+// 2026-11-23: one list worked top to bottom. An item comes after every item
+// it waits for (blockers first), then urgent before normal, earlier due date first,
+// decisions before commands, then the order the items were added.
+function precedence(items, kids) {
+  const ids = new Set(items.map((i) => i.id));
+  // A decision drawn inside another card blocks through that card.
+  const holder = new Map();
+  for (const i of items) for (const k of (kids && kids.get(i.id)) || []) holder.set(k.id, i.id);
+  // Only work that is still the user's holds an item back (stillBlocks): an answered decision
+  // must not keep an urgent item below it.
+  const byId = new Map();
+  for (const i of items) { byId.set(i.id, i); for (const k of (kids && kids.get(i.id)) || []) byId.set(k.id, k); }
+  const depsOf = (i) => {
+    const all = [i, ...((kids && kids.get(i.id)) || [])].flatMap((x) => x.after || []).filter((a) => stillBlocks(byId.get(a)));
+    return new Set(all.map((a) => holder.get(a) || (ids.has(a) ? a : null)).filter((a) => a && a !== i.id));
+  };
+  const key = (i, n) => [i.priority === "urgent" ? 0 : 1, i.due || "9999-99-99", i.kind === "decision" ? 0 : 1, n];
+  const cmp = (a, b) => { for (let k = 0; k < a.k.length; k++) { if (a.k[k] < b.k[k]) return -1; if (a.k[k] > b.k[k]) return 1; } return 0; };
+  const nodes = items.map((i, n) => ({ i, k: key(i, n), deps: depsOf(i) }));
+  const out = [], done = new Set();
+  while (nodes.length) {
+    const ready = nodes.filter((x) => [...x.deps].every((d) => done.has(d)));
+    const pool = ready.length ? ready : nodes;  // a loop in `after`: fall back to key order
+    pool.sort(cmp);
+    const next = pool[0];
+    nodes.splice(nodes.indexOf(next), 1);
+    done.add(next.i.id);
+    out.push(next.i);
+  }
+  return out;
+}
+
+function orderedList(items, parent, kids) {
+  for (const i of precedence(items, kids)) parent.append(itemEl(i, kids.get(i.id), null));
+}
+
+// Within a repo: decisions first, then commands, then whatever is still waiting.
+function groupByRepo(items, parent, kids) {
+  const rank = (i) => (i.waiting_on || gatedBy(i).length ? 2 : i.kind === "decision" ? 0 : 1);
+  const repos = new Map();
+  for (const i of items) { if (!repos.has(i.repo)) repos.set(i.repo, []); repos.get(i.repo).push(i); }
+  for (const [repo, list] of repos) {
+    parent.append(el("h3", { class: "repo", text: repo }));
+    const sorted = list.map((i, n) => [rank(i), n, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const [, , i] of sorted) parent.append(itemEl(i, kids.get(i.id)));
+  }
+}
+
+function helpEl() {
+  const d = detailsEl("help", "How this page works", false, el("ul", null,
+    el("li", { text: "Copy puts a command on the clipboard. Paste it into the shell the box names and press Enter." }),
+    el("li", { text: "Copy + capture output copies the same command, wrapped so that what it prints is on the clipboard when it finishes. Then press Paste (replace) under Output. It is not offered for commands that ask questions or run on another machine." }),
+    el("li", { rich: "Anything shown `like this` is copied when you click it. Clicking a command's text copies it too." }),
+    el("li", { text: "A decision that belongs to a set of commands is shown inside that card, above the commands." }),
+    el("li", { text: "A long list of commands scrolls inside its dashed box, so Output stays right below it. The page never resizes or scrolls the Output box: drag its corner to size it, and it keeps that size and position." }),
+    el("li", { text: "Nothing here needs selecting with the mouse. Dictate into any box." })));
+  d.classList.add("help");
+  return d;
+}
+
+function notesPane() {
+  const wrap = el("div", { class: "panes" });
+  const mine = el("section", { class: "pane" }, el("h2", { text: "Notes to self" }));
+  const a = autosaveField("notes_self", S.notes_self || "", (t) => write("PUT", "/api/notes_self", { text: t }, true));
+  const ta = el("textarea", { "aria-label": "Notes to self", "data-fk": "notes_self" });
+  ta.value = a.value;
+  ta.addEventListener("input", () => a.onInput(ta.value));
+  ta.addEventListener("blur", () => a.onBlur());
+  mine.append(ta);
+
+  const theirs = el("section", { class: "pane" }, el("h2", { text: "Notes to Claude" }));
+  const ul = el("ul");
+  for (const n of S.notes_claude || []) {
+    const li = el("li", null, el("strong", { text: n.id }), " ", n.text || "", " → ",
+      el("span", { class: "tag", text: n.status || "new" }));
+    if (n.reply) li.append(el("div", { class: "agentnote", rich: "Claude: " + n.reply }));
+    ul.append(li);
+  }
+  if (!(S.notes_claude || []).length) ul.append(el("li", { class: "empty", text: "No notes yet." }));
+  theirs.append(ul);
+  const nk = "new_note";
+  const nb = el("textarea", { "aria-label": "New note to Claude", "data-fk": nk, placeholder: "Dictate or type a note to Claude" });
+  nb.value = drafts.get(nk) || "";
+  nb.addEventListener("input", () => drafts.set(nk, nb.value));
+  const sendBtn = el("button", { type: "button", text: "Send note", "data-fk": "send_note",
+    onclick: () => sendPendingNote().then((ok) => { if (ok) renderAll(); }) });
+  theirs.append(nb, el("div", { class: "actions" }, sendBtn));
+  wrap.append(mine, theirs);
+  return wrap;
+}
+
+function renderAll() {
+  if (!S) return;
+  const app = $("app");
+  const act = document.activeElement;
+  const fk = act && act.getAttribute ? act.getAttribute("data-fk") || act.getAttribute("data-sk") : null;
+  const selStart = act && typeof act.selectionStart === "number" ? act.selectionStart : null;
+  const today = localDate();
+  const frag = document.createDocumentFragment();
+
+  const isLater = (i) => (i.due && String(i.due) > today) || (i.priority === "later" && !i.due);
+  const { tops, kids } = familyOf(visibleItems(), isLater);
+  // Handed to an agent: the user's part is done, so it is not on their list at all.
+  const withClaude = tops.filter((i) => i.waiting_on);
+  const open = tops.filter((i) => !i.waiting_on && !isLater(i));
+  const later = tops.filter((i) => !i.waiting_on && isLater(i));
+  if (open.length) {
+    frag.append(el("h2", { class: "group", text: "TO DO, top to bottom" }));
+    orderedList(open, frag, kids);
+  }
+  // Every handed-off item, including a decision nested inside its item: the count and the
+  // oldest wait must match the header, which counts them all.
+  const wc = withClaudeSummary(visibleItems().filter((i) => i.waiting_on));
+  if (!open.length) frag.append(el("p", { class: wc.stale ? "empty stuck" : "empty", text: emptyText(wc) }));
+
+  if (withClaude.length) {
+    const w = detailsEl("withclaude", (wc.stale ? "WITH CLAUDE, not done yet · " : "WITH CLAUDE (nothing for you to do) · ")
+      + wc.n
+      + (wc.oldest === null ? "" : " · oldest has waited " + agoText(wc.oldest)), false);
+    if (wc.stale) w.classList.add("stuck");
+    groupByRepo(withClaude, w, kids);
+    frag.append(w);
+  }
+  if (later.length) {
+    const d = detailsEl("later", "LATER (hidden until due) · " + later.length, false);
+    d.classList.add("later");
+    groupByRepo(later, d, kids);
+    frag.append(d);
+  }
+  const log = S.done_log || [];
+  const dl = detailsEl("donelog", "DONE (last 30 days) · " + log.length, false);
+  dl.classList.add("donelog");
+  if (!log.length) dl.append(el("p", { class: "empty", text: "Nothing yet." }));
+  else {
+    const ul = el("ul");
+    for (const e of log) ul.append(el("li", null,
+      el("strong", { text: "[" + e.repo + "] " + e.title }), " ",
+      el("span", { class: "note", text: dayOf(e.removed_at) + " — " + (e.reason || "") })));
+    dl.append(ul);
+  }
+  frag.append(dl);
+  frag.append(notesPane());
+  frag.append(helpEl());
+
+  // Replacing every node drops the browser's scroll anchor; put the reader back.
+  const sx = window.scrollX, sy = window.scrollY;
+  saveViews(app);
+  app.replaceChildren(frag);
+  restoreViews(app);
+  window.scrollTo(sx, sy);
+  renderedSig = viewSig();
+  updateHeader();
+  if (fk) {
+    const t = Array.from(app.querySelectorAll("[data-fk], [data-sk]")).find((n) => viewKey(n) === fk);
+    if (t && !t.disabled) {
+      t.focus({ preventScroll: true });
+      if (selStart !== null && typeof t.setSelectionRange === "function") {
+        try { t.setSelectionRange(selStart, selStart); } catch (e) { /* not selectable */ }
+      }
+      // Moving the caret scrolls the box to it; put back the line they were looking at.
+      const v = boxView.get(fk);
+      if (v && t.tagName === "TEXTAREA") { t.scrollTop = v.top; t.scrollLeft = v.left; }
+    }
+  }
+}
+// Opening a <details> or resizing the window changes which step lists overflow.
+document.addEventListener("toggle", (ev) => {
+  if (ev.target && ev.target.open && ev.target.querySelectorAll) restoreViews(ev.target);
+}, true);
+document.addEventListener("scroll", saveIfView, true);
+document.addEventListener("pointerup", saveIfView, true);
+window.addEventListener("resize", () => { for (const n of document.querySelectorAll("[data-sk]")) markScroller(n); });
+
+// ---------------------------------------------------------------- submit + poll
+// 2026-11-20: a note typed in "new note…" and followed by Submit was
+// never sent (only "Send note" sent it), so the processor said "no new notes".
+// Submit now sends it first. A 409 means the server applied nothing, so the
+// one resend on a stale version cannot duplicate the note.
+async function sendPendingNote() {
+  const text = (drafts.get("new_note") || "").trim();
+  if (!text) { drafts.delete("new_note"); return true; }
+  const r = await write("POST", "/api/notes_claude", { text }, true);
+  if (r) {
+    drafts.delete("new_note");
+    const n = (S.notes_claude || []).slice(-1)[0];
+    toast("Note sent to Claude" + (n ? " (" + n.id + ")" : "") + ".");
+  }
+  return !!r;
+}
+
+async function submit() {
+  const btn = $("submit"), status = $("submitstatus");
+  btn.disabled = true;
+  if (!(await sendPendingNote())) {
+    btn.disabled = false;
+    status.textContent = "";
+    toast("Not submitted: your note to Claude did not send. Try again.");
+    return;
+  }
+  if (!(await flushAll())) {
+    btn.disabled = false;
+    status.textContent = "";
+    toast("Not submitted: " + unsaved().length + " edit(s) did not save. Try again.");
+    return;
+  }
+  const prevAt = S && S.last_run ? S.last_run.at : null;
+  const r = await write("POST", "/api/submit", {});
+  if (!r) { btn.disabled = false; status.textContent = ""; return; }
+  submitting = { prevAt, started: Date.now(), before: snapshotItems() };
+  status.textContent = "checking…";
+  schedulePoll(2000);
+}
+
+// 2026-11-20: after Submit, say per item what is still missing, not
+// only a one-line summary. Compares the items as sent with the items after the check.
+function snapshotItems() {
+  const m = new Map();
+  for (const i of (S && S.items) || [])
+    m.set(i.id, { state: i.state, note: i.agent_note || "", title: i.title, waiting: Boolean(i.waiting_on) });
+  return m;
+}
+function submitReport(before) {
+  const lines = [], now = new Map(((S && S.items) || []).map((i) => [i.id, i]));
+  for (const [id, was] of before) {
+    const i = now.get(id);
+    if (!i) { if (was.state !== "open") lines.push({ id, ok: true, text: "verified and closed" }); continue; }
+    // Handed to an agent: its note is written for that agent, and nothing is missing
+    // from the user (2026-12-01 audit, C17: it was listed under "Still missing").
+    if (i.waiting_on) { if (!was.waiting) lines.push({ id, ok: true, handed: true, text: "handed to Claude" }); continue; }
+    const note = i.agent_note || "";
+    const sentBack = was.state !== "open" && i.state === "open";
+    if (sentBack || note !== was.note)
+      lines.push({ id, ok: false, text: note || "sent back with no reason given" });
+    else if (i.state !== "open") lines.push({ id, ok: false, text: "not checked yet (still " + i.state + ")" });
+  }
+  for (const [id, i] of now) if (!before.has(id)) lines.push({ id, ok: false, text: "new item: " + i.title });
+  // What the check left untouched (an answered decision, a note): never "Nothing is missing."
+  for (const id of (S && S.leftover) || [])
+    if (!lines.some((l) => l.id === id))
+      lines.push({ id, ok: false, text: "not acted on yet: the check skipped this. It will be tried again." });
+  return lines;
+}
+function showReport(summary, lines) {
+  const box = $("submitstatus");
+  const close = el("button", { type: "button", text: "Close", onclick: () => box.replaceChildren() });
+  const kids = [el("div", null, el("strong", { text: "checked: " }), summary, " ", close)];
+  const missing = lines.filter((l) => !l.ok), ok = lines.filter((l) => l.ok);
+  if (missing.length) {
+    kids.push(el("div", { class: "note", text: "Still missing:" }));
+    const ul = el("ul");
+    for (const l of missing) ul.append(el("li", null,
+      el("a", { href: "#", text: l.id, onclick: (ev) => {
+        ev.preventDefault();
+        const t = document.querySelector('[data-id="' + l.id + '"]');
+        if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+      } }), ": ", rich(l.text)));
+    kids.push(ul);
+  } else kids.push(el("div", { class: "note", text: "Nothing is missing." }));
+  const closed = ok.filter((l) => !l.handed), handed = ok.filter((l) => l.handed);
+  if (closed.length) kids.push(el("div", { class: "note", text: "Closed: " + closed.map((l) => l.id).join(", ") }));
+  if (handed.length) kids.push(el("div", { class: "note",
+    text: "Now with Claude (nothing more for you to do): " + handed.map((l) => l.id).join(", ") }));
+  box.replaceChildren(...kids);
+}
+
+function finishSubmitIfDone() {
+  if (!submitting) return;
+  const at = S && S.last_run ? S.last_run.at : null;
+  if (at && at !== submitting.prevAt) {
+    showReport(S.last_run.result || "done", submitReport(submitting.before || new Map()));
+    submitting = null;
+    $("submit").disabled = false;
+  } else if (!submitting.late && Date.now() - submitting.started > 180000) {
+    $("submitstatus").textContent = "Still checking; the result will appear here when it is done.";
+    submitting.late = true;  // keep the snapshot so the late result is still reported
+    $("submit").disabled = false;
+  }
+}
+
+async function poll() {
+  const ok = await loadState();
+  if (ok) {
+    updateHeader();
+    finishSubmitIfDone();
+    renderIfIdle();
+  }
+  schedulePoll(submitting ? (submitting.late ? 10000 : 2000) : 30000);
+}
+function schedulePoll(ms) {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(poll, ms);
+}
+
+// Unsaved text must not vanish silently on close: warn, and best-effort send on pagehide.
+window.addEventListener("beforeunload", (ev) => {
+  if (drafts.size || timers.size) { ev.preventDefault(); ev.returnValue = ""; }
+});
+window.addEventListener("pagehide", () => {
+  if (!S) return;
+  for (const [key, text] of drafts) {
+    let path = null, method = "PATCH", body = null;
+    if (key === "notes_self") { path = "/api/notes_self"; method = "PUT"; body = { text }; }
+    else if (key === "new_note") {
+      if (!text.trim()) continue;
+      path = "/api/notes_claude"; method = "POST"; body = { text: text.trim() };
+    }
+    else {
+      const i = key.lastIndexOf(":");
+      const field = key.slice(i + 1);
+      if (i > 0 && (field === "output" || field === "other")) {
+        path = "/api/items/" + encodeURIComponent(key.slice(0, i));
+        body = { fields: { [field]: text } };
+      }
+    }
+    if (!path) continue;
+    try {
+      fetch(path, { method, keepalive: true,
+        headers: { "Content-Type": "application/json", "X-Runbook-Token": TOKEN },
+        body: JSON.stringify(Object.assign({ version: S.version }, body)) });
+    } catch (e) { /* page is closing; nothing more to do */ }
+  }
+});
+
+$("submit").addEventListener("click", submit);
+loadState().then((ok) => { if (ok) renderAll(); schedulePoll(30000); });
+</script>
+</body>
+</html>
