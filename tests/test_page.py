@@ -378,8 +378,81 @@ class PageTests(unittest.TestCase):
         box = PAGE[PAGE.index("function cmdBox(o)"):PAGE.index("function stepsEl(")]
         self.assertIn('text: "Copy"', box)
         self.assertNotIn("copy it by hand", PAGE)  # never "select it and copy it by hand"
-        for use in ('stepsEl(item, locked, "steps"', 'stepsEl(item, locked, "agent_steps"', 'title: "Undo"'):
+        for use in ('stepsEl(item, locked, "steps"', 'stepsEl(item, locked, "agent_steps"',
+                    'stepsEl(item, false, "rollback_steps"', "const undo = undoEl(item);"):
             self.assertIn(use, PAGE)
+        self.assertNotIn('title: "Undo"', PAGE)  # `rollback` prose is never a command box
+
+    @unittest.skipUnless(shutil.which("node"), "node not found")
+    def test_undo_prose_is_text_and_undo_steps_are_command_boxes(self):
+        # `rollback` is free text, mostly prose ("Restore the old value and restart"), and was
+        # drawn in a copy box. Now it is text (backticked parts are Copy chips) and the commands
+        # that undo an item are `rollback_steps`, each in its own box with a Copy button.
+        harness = (
+            "class N { constructor(t, tag) { this.t = t; this.tagName = tag; this.kids = []; this.attrs = {}; }\n"
+            "  append(...k) { for (const x of k) x.t === 'frag' ? this.kids.push(...x.kids) : this.kids.push(x); }\n"
+            "  replaceChildren(...k) { this.kids = []; this.append(...k); }\n"
+            "  set textContent(v) { this.kids = [new N('text')]; this.kids[0].v = String(v); }\n"
+            "  setAttribute(k, v) { this.attrs[k] = v; } addEventListener() {} }\n"
+            "const document = { createElement: (t) => Object.assign(new N('el', t.toUpperCase()), { nodeType: 1 }),\n"
+            "  createTextNode: (v) => Object.assign(new N('text'), { v, nodeType: 3 }),\n"
+            "  createDocumentFragment: () => new N('frag') };\n"
+            "const openKeys = new Set();\n"
+            + PAGE[PAGE.index("const URL_RE"):PAGE.index("function localDate()")]
+            + PAGE[PAGE.index("function shellLabel(sh)"):PAGE.index("function textInput(")] +
+            "\nconst text = (e) => e.t === 'text' ? e.v : e.kids.map(text).join('');\n"
+            "const all = (e, tag) => (e.tagName === tag ? [e] : []).concat(...e.kids.map((k) => all(k, tag)));\n"
+            "const view = (it) => {\n"
+            "  const d = undoEl(Object.assign({ id: 'rb-0001', title: 'T' }, it));\n"
+            "  if (!d) return null;\n"
+            "  const copies = all(d, 'BUTTON').filter((x) => text(x) === 'Copy');\n"
+            "  return { tag: d.tagName, summary: all(d, 'SUMMARY').map(text), pre: all(d, 'PRE').map(text),\n"
+            # el() sets `disabled: true` with setAttribute, so the fake DOM keeps it in attrs
+            # (council, neon: `x.disabled` was always undefined, and the check could not fail).
+            "    copy: copies.length, buttons: all(d, 'BUTTON').length,\n"
+            "    disabled: all(d, 'BUTTON').filter((x) => 'disabled' in x.attrs).length,\n"
+            "    chips: all(d, 'BUTTON').filter((x) => x.className === 'chip').map(text),\n"
+            "    nums: all(d, 'SPAN').filter((s) => s.className === 'num').map(text),\n"
+            "    paras: all(d, 'P').map(text) };\n"
+            "};\n"
+            "const step = { shell: 'powershell', cmd: 'winget uninstall --id Example.Tool --exact', expect: '', prompts: '' };\n"
+            "console.log(JSON.stringify({\n"
+            " prose: view({ rollback: 'Restore the old value and restart the service' }),\n"
+            " chip: view({ rollback: 'None needed; run `sc.exe stop ExampleSvc` only if it misbehaves' }),\n"
+            " steps: view({ rollback_steps: [step] }),\n"
+            " both: view({ rollback: 'Put 192.0.2.10 back in the allow list', rollback_steps: [step] }),\n"
+            " locked: view({ state: 'done', rollback_steps: [step] }),\n"
+            " none: view({ rollback: '', rollback_steps: [] }),\n"
+            " old: view({}),\n"
+            # CodeRabbit (PR #5): an inbox from before this check kept any `rollback_steps`, so a
+            # state file may hold a string or null entries. One bad item must not stop the page.
+            " str: view({ rollback: 'Put it back', rollback_steps: 'wsl|echo undo|' }),\n"
+            " strOnly: view({ rollback_steps: 'wsl|echo undo|' }),\n"
+            " holes: view({ rollback_steps: [null, 'echo', step] }),\n"
+            "}));\n"
+        )
+        r = subprocess.run(["node", "-e", harness], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout.strip().splitlines()[-1])
+        prose = "Restore the old value and restart the service"
+        self.assertEqual(got["prose"]["tag"], "DETAILS")
+        self.assertEqual(got["prose"]["summary"], ["To undo it"])
+        self.assertEqual((got["prose"]["pre"], got["prose"]["copy"]), ([], 0))  # prose: no copy box
+        self.assertEqual(got["prose"]["paras"], [prose])
+        self.assertEqual((got["chip"]["pre"], got["chip"]["copy"]), ([], 0))
+        self.assertEqual(got["chip"]["chips"], ["sc.exe stop ExampleSvc"])  # a backticked command copies
+        cmd = "winget uninstall --id Example.Tool --exact"
+        self.assertEqual((got["steps"]["pre"], got["steps"]["copy"]), ([cmd], 1))
+        self.assertEqual(got["steps"]["nums"], ["Undo 1"])
+        self.assertEqual(got["both"]["paras"][0], "Put 192.0.2.10 back in the allow list")  # prose first
+        self.assertEqual(got["both"]["pre"], [cmd])
+        # An undo is wanted most once the item is done: Copy and Copy + capture stay usable.
+        self.assertEqual((got["locked"]["buttons"], got["locked"]["disabled"]), (2, 0))
+        self.assertIsNone(got["none"])
+        self.assertIsNone(got["old"])  # an item from before rollback_steps
+        self.assertEqual((got["str"]["paras"], got["str"]["pre"]), (["Put it back"], []))
+        self.assertIsNone(got["strOnly"])
+        self.assertEqual((got["holes"]["pre"], got["holes"]["nums"]), ([cmd], ["Undo 1"]))
 
     def test_text_is_readable_in_both_themes(self):
         # 2026-11-22: gray text on dark gray was hard to read. Body and secondary

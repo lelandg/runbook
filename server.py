@@ -366,6 +366,22 @@ def _str_list(item: dict, key: str) -> None:
         raise ValueError(f"{key} must be a list of strings")
 
 
+def _check_steps(item: dict, key: str, flag: str) -> None:
+    """`steps` and `rollback_steps` meet the bar `runbook add` sets for --step / --rollback-step.
+    Each message names `key`, so a refused file says which list was wrong."""
+    steps = item.get(key, [])
+    if not isinstance(steps, list) or not all(isinstance(s, dict) for s in steps):
+        raise ValueError(f"{key} must be a list of objects")
+    for s in steps:
+        if not isinstance(s.get("shell"), str) or not isinstance(s.get("cmd"), str):
+            raise ValueError(f"each of {key} needs string shell and cmd")
+        if any(k in s and not isinstance(s[k], str) for k in _STEP_KEYS):
+            raise ValueError(f"{key}: shell, cmd, expect and prompts must be strings")
+        problem = runbook.step_problem(s["shell"], s["cmd"], flag)
+        if problem:
+            raise ValueError(problem)
+
+
 def _check_inbox_item(item) -> dict:
     """Same bar as `runbook add`, because any local process can drop an inbox file."""
     if not isinstance(item, dict):
@@ -392,19 +408,8 @@ def _check_inbox_item(item) -> dict:
         raise ValueError("priority must be one of " + ", ".join(runbook.PRIORITIES))
     if item.get("due") is not None and not runbook.is_iso_date(item["due"]):
         raise ValueError("due must be YYYY-MM-DD or null")
-    steps = item.get("steps", [])
-    if not isinstance(steps, list):
-        raise ValueError("steps must be a list of objects")
-    for s in steps:
-        if not isinstance(s, dict):
-            raise ValueError("steps must be a list of objects")
-        if not isinstance(s.get("shell"), str) or not isinstance(s.get("cmd"), str):
-            raise ValueError("each step needs string shell and cmd")
-        if any(k in s and not isinstance(s[k], str) for k in _STEP_KEYS):
-            raise ValueError("step shell, cmd, expect and prompts must be strings")
-        problem = runbook.step_problem(s["shell"], s["cmd"])
-        if problem:
-            raise ValueError(problem)
+    _check_steps(item, "steps", "--step")
+    _check_steps(item, "rollback_steps", "--rollback-step")
     dec = item.get("decision")
     if dec is not None:
         if not isinstance(dec, dict) or not isinstance(dec.get("options", []), list):

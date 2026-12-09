@@ -211,6 +211,26 @@ class TestServer(ServerCase):
             with self.assertRaises(ValueError):
                 server._check_inbox_item(item(steps=[s]))
 
+    def test_inbox_rollback_steps_meet_the_step_rules(self):
+        ok = server._check_inbox_item(item(rollback="Put the old value back", rollback_steps=[
+            {"shell": "powershell", "cmd": "winget uninstall --id Example.Tool --exact",
+             "expect": "", "prompts": ""}]))
+        self.assertEqual(ok["rollback_steps"][0]["shell"], "powershell")
+        cases = {
+            "not a list": "wsl|echo hi|",
+            "not an object": ["echo hi"],
+            "no shell": [{"cmd": "echo hi"}],
+            "cmd type": [{"shell": "wsl", "cmd": 5}],
+            "expect type": [{"shell": "wsl", "cmd": "c", "expect": None}],
+            "unknown shell": [{"shell": "manual", "cmd": "Put the old file back"}],
+            "browser not a URL": [{"shell": "browser", "cmd": "https://x.example (click Off)"}],
+        }
+        for name, steps in cases.items():
+            with self.subTest(name):
+                with self.assertRaises(ValueError) as cm:
+                    server._check_inbox_item(item(rollback_steps=steps))
+                self.assertIn("rollback", str(cm.exception))  # says which list was wrong
+
     def test_taking_a_handoff_back_forces_the_next_run(self):
         # 2026-12-01 audit, C07: an answer changed and changed back after a handoff gave the
         # processed hash again, so the item was answered, queued for nobody, never looked at.
@@ -570,13 +590,16 @@ class TestSweep(ServerCase):
     def test_sweep_accepts_cli_fallback_payload(self):
         args = runbook._parser().parse_args([
             "add", "--repo", "CL", "--title", "T", "--why", "W", "--step", "wsl|echo hi|ok",
-            "--verify", "V", "--tag", "a", "--due", "2026-12-01", "--rollback", "undo"])
+            "--verify", "V", "--tag", "a", "--due", "2026-12-01", "--rollback", "undo",
+            "--rollback-step", "wsl|echo undone|"])
         self.drop("repoA", "1.json", runbook._build_add(args))
         args = runbook._parser().parse_args([
             "add-decision", "--repo", "CL", "--title", "D", "--source", "S",
             "--option", "A|a", "--option", "B|b*"])
         self.drop("repoA", "2.json", runbook._build_decision(args))
         self.assertEqual(server.sweep_inboxes(self.state, [self.dir]), 2)
+        steps = next(it for it in rblib.load(self.state)["items"] if it["title"] == "T")
+        self.assertEqual(steps["rollback_steps"][0]["cmd"], "echo undone")
 
     def test_sweep_loop_survives_exception(self):
         stop = threading.Event()

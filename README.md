@@ -123,7 +123,9 @@ copy off this disk.
 runbook add --repo my-app --title "Rotate the staging DB password" \
   --why "The old one was in a log" \
   --step "bash|./scripts/rotate.sh staging|prints 'rotated'" \
-  --verify "the app's health check is green after the rotation"
+  --verify "the app's health check is green after the rotation" \
+  --rollback "Put the old password back in the vault, then restart the app" \
+  --rollback-step "bash|./scripts/rotate.sh staging --restore|prints 'restored'"
 runbook add-decision ...          # a question with options
 runbook list [--waiting]          # --waiting: items handed back to an agent
 runbook show rb-0001
@@ -134,11 +136,15 @@ A step is `shell|command|expect`, where shell is `bash`, `powershell`, `wsl`,
 command is a bare `https://` URL, which the page shows as a link, and its expect
 says what to do on that page:
 `browser|https://github.com/settings/tokens|Generate new token -> Fine-grained`.
+How to undo an item is `--rollback`, in words: the page shows it as text under
+"To undo it", with its `backticked` parts as Copy buttons. A command that undoes
+it is a `--rollback-step`, in the same form and under the same rules as `--step`;
+each gets its own box with a Copy button, and prose never goes in one.
 Text that looks like a secret is refused. `runbook <verb>
 --help` lists every option. An agent that cannot reach the CLI can drop a JSON
 item into `<repo>/.runbook/inbox/`; the server sweeps the `code_roots` for those
-files. A file it refuses (bad JSON, a secret, an unknown shell, a browser step
-that is not a bare URL) is renamed to `*.json.bad` (`*.json.2.bad` and up when
+files. A file it refuses (bad JSON, a secret, an unknown shell in `steps` or
+`rollback_steps`, a browser step that is not a bare URL) is renamed to `*.json.bad` (`*.json.2.bad` and up when
 that name is taken, so no refused copy is replaced), never retried, and the reason
 is written to `logs/server.log` in the home. To resubmit it, first wait until
 that inbox holds no `*.json` file (the sweep takes them within a minute), then
