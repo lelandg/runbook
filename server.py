@@ -429,8 +429,16 @@ def _check_inbox_item(item) -> dict:
 
 
 def _quarantine(path: Path) -> None:
+    """Rename a refused file to `<name>.bad`, or `<name>.2.bad` and up when that is taken:
+    a later file of the same name must not replace the copy its owner may still recover
+    (CodeRabbit, PR #4). Only the sweep renames here, so check-then-rename does not race."""
     try:
-        os.replace(path, path.with_name(path.name + ".bad"))
+        for n in range(1, 1000):
+            target = path.with_name(path.name + (".bad" if n == 1 else f".{n}.bad"))
+            if not target.exists():
+                os.replace(path, target)
+                return
+        log(f"sweep: {path}: 999 refused copies already; left in place")
     except OSError as e:
         log(f"sweep: cannot rename {path}: {e}")
 

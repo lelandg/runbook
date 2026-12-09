@@ -419,6 +419,17 @@ class TestSweep(ServerCase):
         self.assertFalse(a.exists() or b.exists() or bad.exists())
         self.assertTrue(bad.with_name("3.json.bad").exists())
 
+    def test_refused_copies_are_never_replaced(self):
+        # CodeRabbit (PR #4): a later file of the same name must not overwrite the first
+        # refused copy, which its owner may still fix and resubmit.
+        first = self.drop("repoA", "1.json", item(steps=[{"shell": "manual", "cmd": "first"}]))
+        self.assertEqual(server.sweep_inboxes(self.state, [self.dir]), 0)
+        self.drop("repoA", "1.json", item(steps=[{"shell": "manual", "cmd": "second"}]))
+        self.assertEqual(server.sweep_inboxes(self.state, [self.dir]), 0)
+        kept = [first.with_name(n) for n in ("1.json.bad", "1.json.2.bad")]
+        self.assertEqual([json.loads(p.read_text(encoding="utf-8"))["steps"][0]["cmd"] for p in kept],
+                         ["first", "second"])
+
     def test_sweep_drops_excluded_repo(self):
         # OnHoldRepo is excluded (test config); a sweep must not bring it back.
         f = self.drop("repoA", "1.json", item(repo="OnHoldRepo", title="walkthrough"))

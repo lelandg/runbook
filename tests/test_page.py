@@ -488,9 +488,10 @@ class PageTests(unittest.TestCase):
             + PAGE[PAGE.index("function shellLabel(sh)"):PAGE.index("function stepsEl(")] +
             "\nconst text = (e) => e.t === 'text' ? e.v : e.kids.map(text).join('');\n"
             "const all = (e, tag) => (e.tagName === tag ? [e] : []).concat(...e.kids.map((k) => all(k, tag)));\n"
-            "const view = (shell, cmd, expect) => {\n"
-            "  const b = cmdBox({ key: 'k', title: 'Step 1', shell, cmd, expect: expect || '', prompts: '', locked: false });\n"
+            "const view = (shell, cmd, expect, locked) => {\n"
+            "  const b = cmdBox({ key: 'k', title: 'Step 1', shell, cmd, expect: expect || '', prompts: '', locked: !!locked });\n"
             "  return { pre: all(b, 'PRE').length, copy: all(b, 'BUTTON').filter((x) => text(x) === 'Copy').length,\n"
+            "    chips: all(b, 'BUTTON').filter((x) => x.className === 'chip').length,\n"
             "    links: all(b, 'A').map((a) => [a.href || a.attrs.href, text(a)]),\n"
             "    label: all(b, 'SPAN').filter((s) => s.className === 'shell').map(text).join(),\n"
             "    paras: all(b, 'P').map(text) };\n"
@@ -509,13 +510,23 @@ class PageTests(unittest.TestCase):
             " userhost: view('browser', 'https://a@/ then click Save'),\n"
             " bracket: view('browser', 'https://[ then click Save'),\n"
             " ipv6: view('browser', 'https://[::1]:8765/'),\n"
+            " badv6: view('browser', 'https://[a]/ then click Save'),\n"
+            " colons: view('browser', 'https://[:::]/ then click Save'),\n"
+            " port: view('browser', 'https://x.example:99999/'),\n"
+            " idn: view('browser', 'https://\\u4f8b\\u5b50.\\u6d4b\\u8bd5/', 'Look'),\n"
+            " open: view('editor', 'Add `Environment=A`', 'Then save'),\n"
+            " shut: view('editor', 'Add `Environment=A`', 'Then save', true),\n"
+            " slow: (() => { const t = Date.now();\n"
+            "   view('browser', 'https://x.example/', 'https://' + 'a'.repeat(65536) + '[');\n"
+            "   view('browser', 'https://x.example/a' + '.'.repeat(65536) + ' then go');\n"
+            "   return Date.now() - t; })(),\n"
             " manual: view('manual', 'Open the licence generator and copy its Public Key'),\n"
             " editor: view('editor', 'Inside [Service], add one line, then save and exit'),\n"
             " ps: view('powershell', 'git status', 'clean'),\n"
             " start: view('powershell', 'Start-Process https://x.example/a', 'the page'),\n"
             "}));\n"
         )
-        r = subprocess.run(["node", "-e", harness], capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["node", "-e", harness], capture_output=True, text=True, encoding="utf-8", timeout=60)  # the IDN case prints UTF-8
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout.strip().splitlines()[-1])
         for k in ("now", "mixed", "nourl", "mid", "js", "manual", "editor"):
@@ -543,6 +554,17 @@ class PageTests(unittest.TestCase):
         for k in ("userhost", "bracket"):  # no host: text, never a link
             self.assertEqual(got[k]["links"], [], k)
         self.assertEqual(got["ipv6"]["links"], [["https://[::1]:8765/"] * 2])
+        # CodeRabbit (PR #4): the URL parser decides. Malformed hosts and ports are text; an
+        # internationalized host is a link holding the URL as written.
+        for k in ("badv6", "colons", "port"):
+            self.assertEqual(got[k]["links"], [], k)
+        idn = "https://例子.测试/"
+        self.assertEqual(got["idn"]["links"], [[idn, idn]])
+        # 64 KiB of host or of trailing dots renders in linear time (it took seconds).
+        self.assertLess(got["slow"], 1000)
+        # A locked item's hand step offers no Copy chips; an open one does.
+        self.assertEqual((got["open"]["chips"], got["shut"]["chips"]), (1, 0))
+        self.assertEqual(got["shut"]["paras"], ["Add `Environment=A`", "Then save"])
         # CodeRabbit (PR #4): old editor and manual steps keep their line breaks.
         self.assertRegex(PAGE, r"\.cmd p\.handtext \{ white-space: pre-wrap; \}")
         self.assertEqual(got["manual"]["label"], "do by hand")

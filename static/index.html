@@ -153,18 +153,32 @@ const $ = (id) => document.getElementById(id);
 // 2026-11-18: a URL anywhere in runbook text is a clickable link. Only
 // http(s) becomes an <a>; trailing sentence punctuation stays outside the link.
 const URL_RE = /https?:\/\/[^\s<>"'`]+/g;
-// A host after any `user@`: a name holding a letter or digit, or a closed [IPv6] address.
-// `https://.`, `https://a@/` and `https://[` are text, never a link (council; CodeRabbit, PR #4).
-const HAS_HOST = /^https?:\/\/(?:[^\/?#@\s]*@)?(?:[^\/?#@\s\[\]]*[A-Za-z0-9][^\/?#@\s\[\]]*|\[[0-9A-Fa-f:.]+\](?::\d*)?)(?:[\/?#]|$)/i;
+// Is this text a link the page may draw? The browser's own URL parser decides: it is linear
+// (a pattern for hosts backtracked for seconds on a 64 KiB `https://aaa…[`; CodeRabbit,
+// PR #4), and it refuses `https://a@/`, `https://[a]/` and port 99999 while it takes an
+// internationalized host. A host of only dots (`https://.`) is text too (council, neon).
+function isLinkable(url) {
+  try {
+    const u = new URL(url);
+    return (u.protocol === "http:" || u.protocol === "https:") && /[^.]/.test(u.hostname);
+  } catch (e) { return false; }
+}
+// Trailing sentence punctuation stays outside a link; a ")" stays when the URL holds a "(".
+// One pass from the end, not a slice per character (CodeRabbit, PR #4).
+function trimUrlEnd(url) {
+  const keepParen = url.includes("(");
+  let end = url.length;
+  while (end > 0 && ".,;:!?)]}".includes(url[end - 1]) && !(url[end - 1] === ")" && keepParen)) end--;
+  return url.slice(0, end);
+}
 // "A": a link's own text is never linkified again (that nested an <a> inside the step link).
 const NO_LINKS = new Set(["TEXTAREA", "BUTTON", "OPTION", "INPUT", "A"]);
 function linkify(text) {
   const s = String(text), frag = document.createDocumentFragment();
   let at = 0;
   for (const m of s.matchAll(URL_RE)) {
-    let url = m[0];
-    while (/[.,;:!?)\]}]$/.test(url) && !(url.endsWith(")") && url.includes("("))) url = url.slice(0, -1);
-    if (!HAS_HOST.test(url)) continue;  // `https://.` is text, never an empty link (council, neon)
+    const url = trimUrlEnd(m[0]);
+    if (!isLinkable(url)) continue;
     if (m.index > at) frag.append(document.createTextNode(s.slice(at, m.index)));
     const a = document.createElement("a");
     a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = url;
@@ -560,12 +574,12 @@ function leadingUrl(cmd) {
   // Trailing sentence punctuation stays outside the link, as in linkify, but only when text
   // follows: a cmd that is the URL alone, quoted or not, keeps every character (`?q=why?`;
   // council, astra; CodeRabbit, PR #4).
-  if (after.trim())
-    while (/[.,;:!?)\]}]$/.test(url) && !(url.endsWith(")") && url.includes("("))) {
-      after = url.slice(-1) + after;
-      url = url.slice(0, -1);
-    }
-  if (!HAS_HOST.test(url)) return null;
+  if (after.trim()) {
+    const kept = trimUrlEnd(url);
+    after = url.slice(kept.length) + after;
+    url = kept;
+  }
+  if (!isLinkable(url)) return null;
   let rest = after.trim().replace(/^[-:;,.]\s*/, "");
   const wrapped = /^\(([\s\S]*)\)$/.exec(rest);
   return { url, rest: (wrapped ? wrapped[1] : rest).trim() };
@@ -579,7 +593,11 @@ function handStep(o) {
   const box = el("div", { class: "cmd" }, bar);
   if (lead) box.append(el("p", { class: "linkline" },
     el("a", { href: lead.url, target: "_blank", rel: "noopener noreferrer", class: "steplink", text: lead.url })));
-  const says = (t) => { if (t && t.trim()) box.append(el("p", { class: "handtext", rich: t.trim() })); };
+  // A locked item's step has no working copy control, as its command box would not: its
+  // `backticked` text is shown as text, not as Copy chips (CodeRabbit, PR #4).
+  const says = (t) => {
+    if (t && t.trim()) box.append(el("p", { class: "handtext", [o.locked ? "text" : "rich"]: t.trim() }));
+  };
   says(lead ? lead.rest : cmd);
   says(o.expect);
   if (o.prompts) box.append(field("It will ask", o.prompts));
