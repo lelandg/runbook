@@ -140,9 +140,13 @@ item into `<repo>/.runbook/inbox/`; the server sweeps the `code_roots` for those
 files. A file it refuses (bad JSON, a secret, an unknown shell, a browser step
 that is not a bare URL) is renamed to `*.json.bad` (`*.json.2.bad` and up when
 that name is taken, so no refused copy is replaced), never retried, and the reason
-is written to `logs/server.log` in the home. To resubmit it, fix the file and
-save it in the same inbox under a new `*.json` name: its old name may already
-belong to a newer file waiting there.
+is written to `logs/server.log` in the home. To resubmit it, first check the
+item as it is now (`runbook show`, or the page): a newer submission for the same
+repo and title may have arrived since, and resubmitting replaces its steps. Then
+write the fixed file in the same inbox under a name that does not end in `.json`
+(`fix.json.tmp`) and rename it to a new `*.json` name, as the CLI does: the sweep
+reads any `*.json` at once, so a file still being written would be refused, and
+the old name may belong to a newer file waiting there.
 
 ## The processor
 
