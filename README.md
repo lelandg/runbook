@@ -141,7 +141,8 @@ files. A file it refuses (bad JSON, a secret, an unknown shell, a browser step
 that is not a bare URL) is renamed to `*.json.bad` (`*.json.2.bad` and up when
 that name is taken, so no refused copy is replaced), never retried, and the reason
 is written to `logs/server.log` in the home. To resubmit it, fix the file and
-rename it back to `*.json`.
+save it in the same inbox under a new `*.json` name: its old name may already
+belong to a newer file waiting there.
 
 ## The processor
 

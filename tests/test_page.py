@@ -513,6 +513,8 @@ class PageTests(unittest.TestCase):
             " badv6: view('browser', 'https://[a]/ then click Save'),\n"
             " colons: view('browser', 'https://[:::]/ then click Save'),\n"
             " port: view('browser', 'https://x.example:99999/'),\n"
+            " slashes: view('browser', 'https://x.example/', 'Open https:///x.example then click Save'),\n"
+            " backslash: view('browser', 'Open https://\\\\x.example then click Save'),\n"
             " idn: view('browser', 'https://\\u4f8b\\u5b50.\\u6d4b\\u8bd5/', 'Look'),\n"
             " open: view('editor', 'Add `Environment=A`', 'Then save'),\n"
             " shut: view('editor', 'Add `Environment=A`', 'Then save', true),\n"
@@ -556,8 +558,10 @@ class PageTests(unittest.TestCase):
         self.assertEqual(got["ipv6"]["links"], [["https://[::1]:8765/"] * 2])
         # CodeRabbit (PR #4): the URL parser decides. Malformed hosts and ports are text; an
         # internationalized host is a link holding the URL as written.
-        for k in ("badv6", "colons", "port"):
+        for k in ("badv6", "colons", "port", "backslash"):
             self.assertEqual(got[k]["links"], [], k)
+        # An empty authority stays text, though the parser would supply a host for it.
+        self.assertEqual(got["slashes"]["links"], [["https://x.example/"] * 2])
         idn = "https://例子.测试/"
         self.assertEqual(got["idn"]["links"], [[idn, idn]])
         # 64 KiB of host or of trailing dots renders in linear time (it took seconds).

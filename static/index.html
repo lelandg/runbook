@@ -158,6 +158,9 @@ const URL_RE = /https?:\/\/[^\s<>"'`]+/g;
 // PR #4), and it refuses `https://a@/`, `https://[a]/` and port 99999 while it takes an
 // internationalized host. A host of only dots (`https://.`) is text too (council, neon).
 function isLinkable(url) {
+  // The parser skips extra slashes (`https:///example.com` gets host example.com), so the
+  // authority must start right after `//` as written (CodeRabbit, PR #4).
+  if (!/^https?:\/\/[^\/\\]/i.test(url)) return false;
   try {
     const u = new URL(url);
     return (u.protocol === "http:" || u.protocol === "https:") && /[^.]/.test(u.hostname);
