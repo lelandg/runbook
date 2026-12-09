@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-09
+
+- The "To undo it" section shows undo instructions as text instead of in a copy box. Commands in `backticks` still copy with one click.
+- New `runbook add --rollback-step "shell|cmd|expect"`: each undo command gets its own box with a Copy button, under the same rules as `--step`. The inbox checks `rollback_steps` the same way.
+
 ## [0.1.1] - 2026-12-09
 
 - Browser steps show only the link to open, with what to do on that page as plain text below it, never in a copy box.
