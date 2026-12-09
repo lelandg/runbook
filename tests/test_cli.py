@@ -127,6 +127,70 @@ class TestCli(CliCase):
         self.assertEqual((st["cmd"], st["expect"]),
                          ("sync.py check | tail -1", "22 in sync | 0 to apply | 0 conflicts"))
 
+    def add_step(self, raw):
+        return self.run_cli("add", "--repo", "CL", "--title", "T", "--why", "W",
+                            "--step", raw, "--verify", "V")
+
+    def test_browser_step_holds_the_bare_url_and_the_instructions_in_expect(self):
+        # rb-0108: the copy box held the URL and the instructions together.
+        code, _, err = self.add_step(
+            "browser|https://discord.com/developers/applications|"
+            "Open ExampleBot -> Bot -> Reset Token -> Copy the new token")
+        self.assertEqual(code, 0, err)
+        st = self.items()[0]["steps"][0]
+        self.assertEqual((st["shell"], st["cmd"]), ("browser", "https://discord.com/developers/applications"))
+        self.assertEqual(st["expect"], "Open ExampleBot -> Bot -> Reset Token -> Copy the new token")
+
+    def test_browser_step_refuses_anything_but_a_bare_url(self):
+        for cmd in ("https://discord.com/developers/applications (open ExampleBot, Bot)",
+                    "github.com > Settings > Developer settings",
+                    "Open https://x.example and click Save",
+                    "javascript:alert(1)", "ftp://x.example/a",
+                    "https://.", "https:///a", "https://"):  # council (neon): no host, no link
+            code, out, err = self.add_step("browser|" + cmd + "|do it")
+            self.assertEqual(code, 2, cmd)
+            self.assertIn("bare http(s) URL", err)
+            self.assertNotIn(cmd, out + err)  # the step is never echoed
+        # Council (neon): an unescaped '|' in the expect moves part of it into the cmd.
+        code, _, err = self.add_step("browser|https://x.example/settings/tokens|Settings|Tokens")
+        self.assertEqual(code, 2)
+        self.assertIn("bare http(s) URL", err)
+        self.assertFalse(self.state.exists())
+
+    def test_browser_url_keeps_every_character(self):
+        # Council (astra): a query ending in '?' is part of the URL, not sentence punctuation.
+        code, _, err = self.add_step("browser|https://x.example/search?q=why?|Read the results")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.items()[0]["steps"][0]["cmd"], "https://x.example/search?q=why?")
+
+    def test_unknown_shells_are_refused(self):
+        # Old items used shell, editor, manual and "PowerShell (Run as administrator)": the page
+        # showed their prose as a command to copy.
+        for shell in ("shell", "editor", "manual", "PowerShell (Run as administrator)", "bash-remote:",
+                      "bash-remote:dev box", "Browser"):
+            code, _, err = self.add_step(shell + "|echo hi|prints hi")
+            self.assertEqual(code, 2, shell)
+            self.assertIn("powershell, wsl, bash, bash-remote:<host> or browser", err)
+        self.assertFalse(self.state.exists())
+
+    def test_known_shells_are_accepted(self):
+        for shell in ("powershell", "wsl", "bash", "bash-remote:devbox", "bash-remote:ubuntu@10.0.0.5"):
+            code, _, err = self.run_cli("add", "--repo", "CL", "--title", "T " + shell, "--why", "W",
+                                        "--step", shell + "|echo hi|prints hi", "--verify", "V")
+            self.assertEqual(code, 0, (shell, err))
+            self.assertEqual(self.items()[-1]["steps"][0]["shell"], shell)
+
+    def test_reopen_step_is_checked_the_same_way(self):
+        self.add()
+        code, _, err = self.run_cli("reopen", "rb-0001", "--note", "n",
+                                    "--step", "browser|https://x.example (then click Save)|Save")
+        self.assertEqual(code, 2)
+        self.assertIn("bare http(s) URL", err)
+        code, _, err = self.run_cli("reopen", "rb-0001", "--note", "n",
+                                    "--step", "browser|https://x.example/settings|Click Save")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.items()[0]["agent_steps"][0]["cmd"], "https://x.example/settings")
+
     def test_step_without_expect_field_refused(self):
         code, _, err = self.run_cli(
             "add", "--repo", "CL", "--title", "T", "--why", "W",

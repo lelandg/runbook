@@ -402,6 +402,9 @@ def _check_inbox_item(item) -> dict:
             raise ValueError("each step needs string shell and cmd")
         if any(k in s and not isinstance(s[k], str) for k in _STEP_KEYS):
             raise ValueError("step shell, cmd, expect and prompts must be strings")
+        problem = runbook.step_problem(s["shell"], s["cmd"])
+        if problem:
+            raise ValueError(problem)
     dec = item.get("decision")
     if dec is not None:
         if not isinstance(dec, dict) or not isinstance(dec.get("options", []), list):

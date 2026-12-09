@@ -178,6 +178,32 @@ def _check_text(texts: list[str]) -> None:
         raise Refused("refused: " + "; ".join(msgs))
 
 
+# rb-0108: the shell says where the owner pastes the cmd, and the page draws each one its own
+# way. `browser` is pasted nowhere: its cmd is the page to open (drawn as a link and nothing
+# else) and its expect says what to do there. Old items used shell, editor and manual, and the
+# page showed their prose as a command to copy, so an unknown shell is refused.
+SHELLS_TEXT = "powershell, wsl, bash, bash-remote:<host> or browser"
+_LOCAL_SHELLS = ("powershell", "wsl", "bash", "browser")
+_REMOTE_SHELL = re.compile(r"bash-remote:[A-Za-z0-9._@-]+")
+# No '|': `browser|https://x/a|Settings|Tokens` splits at the last '|' and would leave
+# `|Settings` in the link (council, neon). The host must be a name or address, not `.` or ``.
+_BARE_URL = re.compile(r"https?://[A-Za-z0-9\[][^\s<>\"'`|]*")
+
+
+def step_problem(shell: str, cmd: str) -> str:
+    """Why a step may not be stored, or "" when it may. The inbox sweep uses it too.
+
+    Neither argument is echoed: a refusal must not print a step that may hold a secret.
+    """
+    if shell not in _LOCAL_SHELLS and not _REMOTE_SHELL.fullmatch(shell):
+        return (f"--step has an unknown shell: use {SHELLS_TEXT}. A step done by hand in a "
+                "browser is browser|<url>|<what to do there>; anything else goes in --why or --verify.")
+    if shell == "browser" and not _BARE_URL.fullmatch(cmd.strip()):
+        return ("a browser step's cmd must be a bare http(s) URL (it becomes the link): "
+                "put what to do on that page in the expect, as browser|<url>|<what to do there>.")
+    return ""
+
+
 def _parse_step(raw: str) -> dict:
     """shell = before the first '|', expect = after the last unescaped '|', cmd = between.
 
@@ -210,7 +236,13 @@ def _parse_step(raw: str) -> dict:
         raise Refused(
             "--step was probably split at a ' | ' inside the expect text: write a '|' in the "
             "expect as '\\|', and put no space around the '|' before the expect.")
-    return {"shell": shell.strip(), "cmd": cmd, "expect": expect, "prompts": ""}
+    shell = shell.strip()
+    problem = step_problem(shell, cmd)
+    if problem:
+        raise Refused(problem)
+    if shell == "browser":
+        cmd = cmd.strip()
+    return {"shell": shell, "cmd": cmd, "expect": expect, "prompts": ""}
 
 
 def _parse_option(raw: str) -> dict:

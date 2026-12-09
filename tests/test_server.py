@@ -201,6 +201,16 @@ class TestServer(ServerCase):
             self.assertNotIn(k, got)
         self.assertEqual(got["title"], "t")
 
+    def test_inbox_steps_meet_the_same_shell_rules_as_add(self):
+        # rb-0108: "same bar as `runbook add`" covers the step shells too.
+        ok = server._check_inbox_item(item(steps=[
+            {"shell": "browser", "cmd": "https://x.example/a", "expect": "Click Save"}]))
+        self.assertEqual(ok["steps"][0]["cmd"], "https://x.example/a")
+        for s in ({"shell": "browser", "cmd": "https://x.example (click Save)"},
+                  {"shell": "manual", "cmd": "Open the app"}):
+            with self.assertRaises(ValueError):
+                server._check_inbox_item(item(steps=[s]))
+
     def test_taking_a_handoff_back_forces_the_next_run(self):
         # 2026-12-01 audit, C07: an answer changed and changed back after a handoff gave the
         # processed hash again, so the item was answered, queued for nobody, never looked at.

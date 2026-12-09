@@ -129,8 +129,12 @@ runbook list [--waiting]          # --waiting: items handed back to an agent
 runbook show rb-0001
 ```
 
-A step is `shell|command|expect`, where shell is `bash`, `powershell`, `wsl` or
-`bash-remote:<host>`. Text that looks like a secret is refused. `runbook <verb>
+A step is `shell|command|expect`, where shell is `bash`, `powershell`, `wsl`,
+`bash-remote:<host>` or `browser`; any other shell is refused. A `browser` step's
+command is a bare `https://` URL, which the page shows as a link, and its expect
+says what to do on that page:
+`browser|https://github.com/settings/tokens|Generate new token -> Fine-grained`.
+Text that looks like a secret is refused. `runbook <verb>
 --help` lists every option. An agent that cannot reach the CLI can drop a JSON
 item into `<repo>/.runbook/inbox/`; the server sweeps the `code_roots` for those
 files.

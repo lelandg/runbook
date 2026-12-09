@@ -70,6 +70,7 @@ pre { margin: .5rem 0 .2rem; padding: .6rem .7rem; background: var(--code-bg); c
   border-radius: .4rem; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   font: 1rem/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; max-width: 100%; }
 pre.cmdtext { cursor: copy; }
+.cmd p.linkline, .cmd p.handtext { margin: .45rem 0 .15rem; overflow-wrap: anywhere; }
 .note { color: var(--muted); overflow-wrap: anywhere; }
 button { font: inherit; font-weight: 600; padding: .45rem 1rem; border: 2px solid var(--line); background: var(--panel);
   color: var(--text); border-radius: .5rem; cursor: pointer; min-height: 2.75rem; }
@@ -150,13 +151,16 @@ const $ = (id) => document.getElementById(id);
 // 2026-11-18: a URL anywhere in runbook text is a clickable link. Only
 // http(s) becomes an <a>; trailing sentence punctuation stays outside the link.
 const URL_RE = /https?:\/\/[^\s<>"'`]+/g;
-const NO_LINKS = new Set(["TEXTAREA", "BUTTON", "OPTION", "INPUT"]);
+const HAS_HOST = /^https?:\/\/[^\/?#.]/i;
+// "A": a link's own text is never linkified again (that nested an <a> inside the step link).
+const NO_LINKS = new Set(["TEXTAREA", "BUTTON", "OPTION", "INPUT", "A"]);
 function linkify(text) {
   const s = String(text), frag = document.createDocumentFragment();
   let at = 0;
   for (const m of s.matchAll(URL_RE)) {
     let url = m[0];
     while (/[.,;:!?)\]}]$/.test(url) && !(url.endsWith(")") && url.includes("("))) url = url.slice(0, -1);
+    if (!HAS_HOST.test(url)) continue;  // `https://.` is text, never an empty link (council, neon)
     if (m.index > at) frag.append(document.createTextNode(s.slice(at, m.index)));
     const a = document.createElement("a");
     a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = url;
@@ -536,6 +540,45 @@ function linkStep(o, url) {
   return box;
 }
 
+// 2026-12-09 (rb-0108): a step done by hand is not a command, so nothing of it goes in a copy
+// box. A `browser` step's cmd is the page to open, drawn as a link holding only the URL, and
+// its expect says what to do there, as plain text under it. Old items mixed the two, and the
+// shapes seen are handled: "<url> (open A, then B)", a menu path with no URL, a URL
+// mid-sentence (left in its sentence as a link), and the shells `manual` and `editor`.
+const HAND_SHELLS = new Set(["browser", "manual", "editor"]);
+const LEAD_URL = /^\s*(["']?)(https?:\/\/[^\s<>"'`]+)/i;
+
+function leadingUrl(cmd) {
+  const m = LEAD_URL.exec(cmd);
+  if (!m) return null;
+  let url = m[2];
+  // Trailing sentence punctuation stays outside the link, as in linkify, but only when text
+  // follows: a cmd that is the URL alone keeps every character (`?q=why?`; council, astra).
+  if (cmd.slice(m[0].length).trim())
+    while (/[.,;:!?)\]}]$/.test(url) && !(url.endsWith(")") && url.includes("("))) url = url.slice(0, -1);
+  if (!HAS_HOST.test(url)) return null;  // no host (`https://.`): not a link
+  let rest = cmd.slice(m[0].length - (m[2].length - url.length));
+  if (m[1] && rest.startsWith(m[1])) rest = rest.slice(1);
+  rest = rest.trim().replace(/^[-:;,.]\s*/, "");
+  const wrapped = /^\(([\s\S]*)\)$/.exec(rest);
+  return { url, rest: (wrapped ? wrapped[1] : rest).trim() };
+}
+
+function handStep(o) {
+  const cmd = String(o.cmd || "");
+  const lead = o.shell === "browser" ? leadingUrl(cmd) : null;
+  const bar = el("div", { class: "cmdbar" }, el("span", { class: "num", text: o.title }),
+    el("span", { class: "shell", text: o.shell === "browser" ? "run in browser" : "do by hand" }));
+  const box = el("div", { class: "cmd" }, bar);
+  if (lead) box.append(el("p", { class: "linkline" },
+    el("a", { href: lead.url, target: "_blank", rel: "noopener noreferrer", class: "steplink", text: lead.url })));
+  const says = (t) => { if (t && t.trim()) box.append(el("p", { class: "handtext", rich: t.trim() })); };
+  says(lead ? lead.rest : cmd);
+  says(o.expect);
+  if (o.prompts) box.append(field("It will ask", o.prompts));
+  return box;
+}
+
 function openInIde(path, btn) {
   btn.disabled = true;
   return rawFetch("POST", "/api/open-in-ide", { path })
@@ -564,6 +607,7 @@ function fileStep(o, path) {
 
 // Every command the user runs is one of these: a box with its own Copy button.
 function cmdBox(o) {
+  if (HAND_SHELLS.has(o.shell)) return handStep(o);
   const u = URL_STEP.exec(o.cmd || "");
   if (u) return linkStep(o, u[1]);
   const f = CODE_STEP.exec(o.cmd || "");
