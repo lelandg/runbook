@@ -424,6 +424,11 @@ class PageTests(unittest.TestCase):
             " locked: view({ state: 'done', rollback_steps: [step] }),\n"
             " none: view({ rollback: '', rollback_steps: [] }),\n"
             " old: view({}),\n"
+            # CodeRabbit (PR #5): an inbox from before this check kept any `rollback_steps`, so a
+            # state file may hold a string or null entries. One bad item must not stop the page.
+            " str: view({ rollback: 'Put it back', rollback_steps: 'wsl|echo undo|' }),\n"
+            " strOnly: view({ rollback_steps: 'wsl|echo undo|' }),\n"
+            " holes: view({ rollback_steps: [null, 'echo', step] }),\n"
             "}));\n"
         )
         r = subprocess.run(["node", "-e", harness], capture_output=True, text=True, encoding="utf-8", timeout=60)
@@ -445,6 +450,9 @@ class PageTests(unittest.TestCase):
         self.assertEqual((got["locked"]["buttons"], got["locked"]["disabled"]), (2, 0))
         self.assertIsNone(got["none"])
         self.assertIsNone(got["old"])  # an item from before rollback_steps
+        self.assertEqual((got["str"]["paras"], got["str"]["pre"]), (["Put it back"], []))
+        self.assertIsNone(got["strOnly"])
+        self.assertEqual((got["holes"]["pre"], got["holes"]["nums"]), ([cmd], ["Undo 1"]))
 
     def test_text_is_readable_in_both_themes(self):
         # 2026-11-22: gray text on dark gray was hard to read. Body and secondary

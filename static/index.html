@@ -662,10 +662,16 @@ function cmdBox(o) {
   return box;
 }
 
+// The steps a stored list holds, or none: a state file may hold anything an older inbox let in
+// (a string, null entries), and one bad item must not stop the whole page (CodeRabbit, PR #5).
+function stepList(v) {
+  return Array.isArray(v) ? v.filter((s) => s !== null && typeof s === "object") : [];
+}
+
 function stepsEl(item, locked, key, word) {
   const ol = el("ol", { class: "steps", "data-sk": item.id + ":" + key,
     "aria-label": (word === "Do" ? "Claude's steps" : word === "Undo" ? "Undo steps" : "Steps") + " for " + item.title });
-  (item[key] || []).forEach((s, n) => {
+  stepList(item[key]).forEach((s, n) => {
     ol.append(el("li", null, cmdBox({ key: item.id + ":" + key + ":" + n, title: word + " " + (n + 1),
       shell: s.shell, cmd: s.cmd || "", expect: s.expect, prompts: s.prompts, locked })));
   });
@@ -677,7 +683,7 @@ function stepsEl(item, locked, key, word) {
 // undo an item are `rollback_steps`, each in its own box. An undo stays usable once the item is
 // done (that is when it is wanted), so neither is ever locked.
 function undoEl(item) {
-  const steps = item.rollback_steps || [];
+  const steps = stepList(item.rollback_steps);
   if (!item.rollback && !steps.length) return null;
   return detailsEl(item.id + ":rb", "To undo it", false,
     item.rollback ? el("p", { class: "field", rich: item.rollback }) : null,
