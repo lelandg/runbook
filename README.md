@@ -1,30 +1,69 @@
 # runbook
 
-A local page that lists everything waiting on **you**: commands to run, decisions
-to make, things to check. Coding agents (Claude Code, Codex, any CLI) add items
-with the `runbook` command. You work through the list on the page, tick items off
-or paste output, and a headless Claude Code run (the *processor*) checks what you
-finished and answers your notes.
+**One page for everything your coding agents hand back to you.**
 
-- Stdlib-only Python 3.12+: no packages to install.
-- Windows, macOS and Linux. Under WSL, one config serves both sides.
-- Everything stays on your machine. The page listens on `127.0.0.1` only, and
-  every write needs a per-install token.
-- Every command on the page has its own Copy button, so you never select or
-  retype text.
+When Claude Code, Codex or any other CLI agent reaches a step it can't or shouldn't do itself (rotate a secret, change a DNS record, run a command on your machine, make a call only you can make), it adds an item with the `runbook` command. Everything waiting on you shows up on one local page, and every command on it has its own Copy button. Tick an item off or paste its output, press Submit, and a locked-down, headless Claude Code run (the *processor*) checks what you finished and answers your notes.
+
+## Who it's for
+
+Developers who work with coding agents across several repos and keep losing the "you'll need to do this part" lines buried at the end of long session summaries.
+
+## Why I built it
+
+I develop everything with Claude Code. The agents are fast, but some steps are mine on purpose: anything that touches a secret, a cloud console, production, or money. Those steps used to land in summaries I'd scroll past and find again a week later. runbook gives each of them a home, tells me why it matters and how to check it, and lets an agent confirm the work afterward. It started as a private tool for our work at Chameleon Labs. This is the cleaned-up, cross-platform version.
+
+## What you get
+
+- **Nothing to install from a package index.** Stdlib-only Python 3.12+.
+- **Windows, macOS and Linux.** Under WSL, one config serves both sides.
+- **Local only.** The page listens on `127.0.0.1`, checks the `Host` and `Origin` headers, and every write needs a per-install token. Text that looks like a secret is refused.
+- **A processor that is safe by default.** It reads files in your code roots, changes the runbook through its own CLI, and views GitHub items. It has no `Edit` or `Write` tool and never gets a bare shell. It ignores your own Claude Code settings, hooks, plugins and MCP servers, and treats item text, pasted output and notes as data, never as instructions.
+- **Agents see what's waiting for them.** A Claude Code session hook prints the items handed back to an agent for the repo you're in.
 
 ## Quick start
 
-```sh
-git clone https://github.com/lelandg/runbook.git
-cd runbook
-cp config.example.json config.json   # then edit it (see Configuration)
-python install.py --dry-run          # shows what it would do; changes nothing
+You need git, Python 3.12+, and the Claude Code CLI installed and signed in (the processor runs `claude -p`). Keep the checkout at a path without spaces, and preferably outside the folders you list in `code_roots`.
+
+**macOS, Linux or WSL (bash):**
+
+```bash
+RUNBOOK_DIR="$HOME/tools/runbook"
+mkdir -p "$HOME/tools"
+git clone https://github.com/lelandg/runbook.git "$RUNBOOK_DIR"
+cd "$RUNBOOK_DIR"
+cp config.example.json config.json
+"${EDITOR:-nano}" config.json
+python3 install.py --dry-run
+python3 install.py
+```
+
+**Windows (PowerShell):**
+
+```powershell
+$RunbookDir = "$env:USERPROFILE\tools\runbook"
+New-Item -ItemType Directory -Force "$env:USERPROFILE\tools" | Out-Null
+git clone https://github.com/lelandg/runbook.git $RunbookDir
+Set-Location $RunbookDir
+Copy-Item config.example.json config.json
+notepad config.json
+python install.py --dry-run
 python install.py
 ```
 
-Open <http://127.0.0.1:8765/>. On Windows, use `copy` instead of `cp`. On
-macOS and Linux, use `python3` if `python` is not Python 3.
+In `config.json`, set at least `owner` (your name), `home` (where your data lives) and `code_roots` (the folders that hold your repos). `--dry-run` shows every step and changes nothing. Add `--wsl` on Windows to install the `runbook` command inside WSL too. On some Windows machines the Python command is `py`.
+
+Then open <http://127.0.0.1:8765/> and add a first item from any terminal:
+
+```bash
+runbook add --repo my-app --title "Rotate the staging DB password" \
+  --why "The old one was in a log" \
+  --step "bash|./scripts/rotate.sh staging|prints 'rotated'" \
+  --verify "the app's health check is green after the rotation"
+```
+
+The installer puts `runbook` in `~/.local/bin` (`%USERPROFILE%\.local\bin\runbook.cmd` on Windows). It never edits `PATH`, so if the command isn't found, it tells you what to add.
+
+### What the installer sets up
 
 The installer is idempotent and never elevates. It prints one line per step
 (`exists:`, `created:`, `updated:`, `skipped:`) and sets up:
