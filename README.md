@@ -137,7 +137,10 @@ says what to do on that page:
 Text that looks like a secret is refused. `runbook <verb>
 --help` lists every option. An agent that cannot reach the CLI can drop a JSON
 item into `<repo>/.runbook/inbox/`; the server sweeps the `code_roots` for those
-files.
+files. A file it refuses (bad JSON, a secret, an unknown shell, a browser step
+that is not a bare URL) is renamed to `*.json.bad`, never retried, and the reason
+is written to `logs/server.log` in the home. To resubmit it, fix the file and
+rename it back to `*.json`.
 
 ## The processor
 

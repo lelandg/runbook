@@ -15,6 +15,7 @@ import sys
 import uuid
 from datetime import date, datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import rblib
 
@@ -190,6 +191,19 @@ _REMOTE_SHELL = re.compile(r"bash-remote:[A-Za-z0-9._@-]+")
 _BARE_URL = re.compile(r"https?://[A-Za-z0-9\[][^\s<>\"'`|]*")
 
 
+def _is_bare_url(cmd: str) -> bool:
+    """One http(s) URL and nothing else, with a real host: `https://a@/` has none and
+    `https://[` is malformed, though both start like one (CodeRabbit, PR #4)."""
+    if not _BARE_URL.fullmatch(cmd):
+        return False
+    try:
+        parts = urlsplit(cmd)
+        parts.port  # raises on a malformed or out-of-range port
+    except ValueError:
+        return False
+    return bool(parts.hostname) and any(c.isalnum() for c in parts.hostname)
+
+
 def step_problem(shell: str, cmd: str) -> str:
     """Why a step may not be stored, or "" when it may. The inbox sweep uses it too.
 
@@ -198,7 +212,7 @@ def step_problem(shell: str, cmd: str) -> str:
     if shell not in _LOCAL_SHELLS and not _REMOTE_SHELL.fullmatch(shell):
         return (f"--step has an unknown shell: use {SHELLS_TEXT}. A step done by hand in a "
                 "browser is browser|<url>|<what to do there>; anything else goes in --why or --verify.")
-    if shell == "browser" and not _BARE_URL.fullmatch(cmd.strip()):
+    if shell == "browser" and not _is_bare_url(cmd.strip()):
         return ("a browser step's cmd must be a bare http(s) URL (it becomes the link): "
                 "put what to do on that page in the expect, as browser|<url>|<what to do there>.")
     return ""

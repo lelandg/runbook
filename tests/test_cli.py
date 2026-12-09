@@ -146,7 +146,8 @@ class TestCli(CliCase):
                     "github.com > Settings > Developer settings",
                     "Open https://x.example and click Save",
                     "javascript:alert(1)", "ftp://x.example/a",
-                    "https://.", "https:///a", "https://"):  # council (neon): no host, no link
+                    "https://.", "https:///a", "https://",  # council (neon): no host, no link
+                    "https://a@/", "https://[", "https://x.example:99999/"):  # CodeRabbit, PR #4
             code, out, err = self.add_step("browser|" + cmd + "|do it")
             self.assertEqual(code, 2, cmd)
             self.assertIn("bare http(s) URL", err)
@@ -162,6 +163,10 @@ class TestCli(CliCase):
         code, _, err = self.add_step("browser|https://x.example/search?q=why?|Read the results")
         self.assertEqual(code, 0, err)
         self.assertEqual(self.items()[0]["steps"][0]["cmd"], "https://x.example/search?q=why?")
+        for n, url in enumerate(("https://[::1]:8765/", "https://u@x.example:8080/a#b")):
+            code, _, err = self.run_cli("add", "--repo", "CL", "--title", f"U{n}", "--why", "W",
+                                        "--step", "browser|" + url + "|Look", "--verify", "V")
+            self.assertEqual(code, 0, (url, err))
 
     def test_unknown_shells_are_refused(self):
         # Old items used shell, editor, manual and "PowerShell (Run as administrator)": the page

@@ -504,6 +504,11 @@ class PageTests(unittest.TestCase):
             " js: view('browser', 'javascript:alert(1)'),\n"
             " query: view('browser', 'https://x.example/search?q=why?', 'Read the results'),\n"
             " nohost: view('browser', 'https://. then click Save'),\n"
+            " quoted: view('browser', '\"https://x.example/search?q=why?\"'),\n"
+            " quotedtext: view('browser', \"'https://x.example/a.' then click Save\"),\n"
+            " userhost: view('browser', 'https://a@/ then click Save'),\n"
+            " bracket: view('browser', 'https://[ then click Save'),\n"
+            " ipv6: view('browser', 'https://[::1]:8765/'),\n"
             " manual: view('manual', 'Open the licence generator and copy its Public Key'),\n"
             " editor: view('editor', 'Inside [Service], add one line, then save and exit'),\n"
             " ps: view('powershell', 'git status', 'clean'),\n"
@@ -531,6 +536,15 @@ class PageTests(unittest.TestCase):
         q = "https://x.example/search?q=why?"
         self.assertEqual((got["query"]["links"], got["query"]["paras"]), ([[q, q]], [q, "Read the results"]))
         self.assertEqual(got["nohost"]["links"], [])  # council (neon): never an empty https:// link
+        # CodeRabbit (PR #4): a quoted URL alone keeps its '?'; the closing quote is not text.
+        self.assertEqual((got["quoted"]["links"], got["quoted"]["paras"]), ([[q, q]], [q]))
+        a = "https://x.example/a"
+        self.assertEqual((got["quotedtext"]["links"], got["quotedtext"]["paras"]), ([[a, a]], [a, "then click Save"]))
+        for k in ("userhost", "bracket"):  # no host: text, never a link
+            self.assertEqual(got[k]["links"], [], k)
+        self.assertEqual(got["ipv6"]["links"], [["https://[::1]:8765/"] * 2])
+        # CodeRabbit (PR #4): old editor and manual steps keep their line breaks.
+        self.assertRegex(PAGE, r"\.cmd p\.handtext \{ white-space: pre-wrap; \}")
         self.assertEqual(got["manual"]["label"], "do by hand")
         self.assertEqual(got["editor"]["label"], "do by hand")
         self.assertEqual(got["manual"]["paras"], ["Open the licence generator and copy its Public Key"])

@@ -71,6 +71,8 @@ pre { margin: .5rem 0 .2rem; padding: .6rem .7rem; background: var(--code-bg); c
   font: 1rem/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; max-width: 100%; }
 pre.cmdtext { cursor: copy; }
 .cmd p.linkline, .cmd p.handtext { margin: .45rem 0 .15rem; overflow-wrap: anywhere; }
+/* Old editor and manual steps hold one line per setting: keep their line breaks (CodeRabbit). */
+.cmd p.handtext { white-space: pre-wrap; }
 .note { color: var(--muted); overflow-wrap: anywhere; }
 button { font: inherit; font-weight: 600; padding: .45rem 1rem; border: 2px solid var(--line); background: var(--panel);
   color: var(--text); border-radius: .5rem; cursor: pointer; min-height: 2.75rem; }
@@ -151,7 +153,9 @@ const $ = (id) => document.getElementById(id);
 // 2026-11-18: a URL anywhere in runbook text is a clickable link. Only
 // http(s) becomes an <a>; trailing sentence punctuation stays outside the link.
 const URL_RE = /https?:\/\/[^\s<>"'`]+/g;
-const HAS_HOST = /^https?:\/\/[^\/?#.]/i;
+// A host after any `user@`: a name holding a letter or digit, or a closed [IPv6] address.
+// `https://.`, `https://a@/` and `https://[` are text, never a link (council; CodeRabbit, PR #4).
+const HAS_HOST = /^https?:\/\/(?:[^\/?#@\s]*@)?(?:[^\/?#@\s\[\]]*[A-Za-z0-9][^\/?#@\s\[\]]*|\[[0-9A-Fa-f:.]+\](?::\d*)?)(?:[\/?#]|$)/i;
 // "A": a link's own text is never linkified again (that nested an <a> inside the step link).
 const NO_LINKS = new Set(["TEXTAREA", "BUTTON", "OPTION", "INPUT", "A"]);
 function linkify(text) {
@@ -551,15 +555,18 @@ const LEAD_URL = /^\s*(["']?)(https?:\/\/[^\s<>"'`]+)/i;
 function leadingUrl(cmd) {
   const m = LEAD_URL.exec(cmd);
   if (!m) return null;
-  let url = m[2];
+  let url = m[2], after = cmd.slice(m[0].length);
+  if (m[1] && after.startsWith(m[1])) after = after.slice(1);  // the closing quote is not text
   // Trailing sentence punctuation stays outside the link, as in linkify, but only when text
-  // follows: a cmd that is the URL alone keeps every character (`?q=why?`; council, astra).
-  if (cmd.slice(m[0].length).trim())
-    while (/[.,;:!?)\]}]$/.test(url) && !(url.endsWith(")") && url.includes("("))) url = url.slice(0, -1);
-  if (!HAS_HOST.test(url)) return null;  // no host (`https://.`): not a link
-  let rest = cmd.slice(m[0].length - (m[2].length - url.length));
-  if (m[1] && rest.startsWith(m[1])) rest = rest.slice(1);
-  rest = rest.trim().replace(/^[-:;,.]\s*/, "");
+  // follows: a cmd that is the URL alone, quoted or not, keeps every character (`?q=why?`;
+  // council, astra; CodeRabbit, PR #4).
+  if (after.trim())
+    while (/[.,;:!?)\]}]$/.test(url) && !(url.endsWith(")") && url.includes("("))) {
+      after = url.slice(-1) + after;
+      url = url.slice(0, -1);
+    }
+  if (!HAS_HOST.test(url)) return null;
+  let rest = after.trim().replace(/^[-:;,.]\s*/, "");
   const wrapped = /^\(([\s\S]*)\)$/.exec(rest);
   return { url, rest: (wrapped ? wrapped[1] : rest).trim() };
 }
