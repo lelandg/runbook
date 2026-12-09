@@ -129,11 +129,26 @@ runbook list [--waiting]          # --waiting: items handed back to an agent
 runbook show rb-0001
 ```
 
-A step is `shell|command|expect`, where shell is `bash`, `powershell`, `wsl` or
-`bash-remote:<host>`. Text that looks like a secret is refused. `runbook <verb>
+A step is `shell|command|expect`, where shell is `bash`, `powershell`, `wsl`,
+`bash-remote:<host>` or `browser`; any other shell is refused. A `browser` step's
+command is a bare `https://` URL, which the page shows as a link, and its expect
+says what to do on that page:
+`browser|https://github.com/settings/tokens|Generate new token -> Fine-grained`.
+Text that looks like a secret is refused. `runbook <verb>
 --help` lists every option. An agent that cannot reach the CLI can drop a JSON
 item into `<repo>/.runbook/inbox/`; the server sweeps the `code_roots` for those
-files.
+files. A file it refuses (bad JSON, a secret, an unknown shell, a browser step
+that is not a bare URL) is renamed to `*.json.bad` (`*.json.2.bad` and up when
+that name is taken, so no refused copy is replaced), never retried, and the reason
+is written to `logs/server.log` in the home. To resubmit it, first wait until
+that inbox holds no `*.json` file (the sweep takes them within a minute), then
+check the item as it is now (`runbook show`, or the page): a newer submission
+for the same repo and title may have arrived since, and resubmitting replaces
+its steps. Then
+write the fixed file in the same inbox under a name that does not end in `.json`
+(`fix.json.tmp`) and rename it to a new `*.json` name, as the CLI does: the sweep
+reads any `*.json` at once, so a file still being written would be refused, and
+the old name may belong to a newer file waiting there.
 
 ## The processor
 

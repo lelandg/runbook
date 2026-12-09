@@ -402,6 +402,9 @@ def _check_inbox_item(item) -> dict:
             raise ValueError("each step needs string shell and cmd")
         if any(k in s and not isinstance(s[k], str) for k in _STEP_KEYS):
             raise ValueError("step shell, cmd, expect and prompts must be strings")
+        problem = runbook.step_problem(s["shell"], s["cmd"])
+        if problem:
+            raise ValueError(problem)
     dec = item.get("decision")
     if dec is not None:
         if not isinstance(dec, dict) or not isinstance(dec.get("options", []), list):
@@ -426,8 +429,16 @@ def _check_inbox_item(item) -> dict:
 
 
 def _quarantine(path: Path) -> None:
+    """Rename a refused file to `<name>.bad`, or `<name>.2.bad` and up when that is taken:
+    a later file of the same name must not replace the copy its owner may still recover
+    (CodeRabbit, PR #4). Only the sweep renames here, so check-then-rename does not race."""
     try:
-        os.replace(path, path.with_name(path.name + ".bad"))
+        for n in range(1, 1000):
+            target = path.with_name(path.name + (".bad" if n == 1 else f".{n}.bad"))
+            if not target.exists():
+                os.replace(path, target)
+                return
+        log(f"sweep: {path}: 999 refused copies already; left in place")
     except OSError as e:
         log(f"sweep: cannot rename {path}: {e}")
 

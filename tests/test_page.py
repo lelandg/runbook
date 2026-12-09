@@ -471,6 +471,114 @@ class PageTests(unittest.TestCase):
         self.assertIn('o.prompts ? "" : captureCmd', box)  # never for a command that asks questions
 
     @unittest.skipUnless(shutil.which("node"), "node not found")
+    def test_hand_steps_are_never_in_a_copy_box(self):
+        # rb-0108: a browser step put its URL and its instructions in one copy box. The link
+        # holds only the URL; everything else is plain text under it. Old items' cmd shapes
+        # are the ones old items used: URL then "(instructions)", no URL at all, a URL mid-sentence.
+        harness = (
+            "class N { constructor(t, tag) { this.t = t; this.tagName = tag; this.kids = []; this.attrs = {}; }\n"
+            "  append(...k) { for (const x of k) x.t === 'frag' ? this.kids.push(...x.kids) : this.kids.push(x); }\n"
+            "  replaceChildren(...k) { this.kids = []; this.append(...k); }\n"
+            "  set textContent(v) { this.kids = [new N('text')]; this.kids[0].v = String(v); }\n"
+            "  setAttribute(k, v) { this.attrs[k] = v; } addEventListener() {} }\n"
+            "const document = { createElement: (t) => Object.assign(new N('el', t.toUpperCase()), { nodeType: 1 }),\n"
+            "  createTextNode: (v) => Object.assign(new N('text'), { v, nodeType: 3 }),\n"
+            "  createDocumentFragment: () => new N('frag') };\n"
+            + PAGE[PAGE.index("const URL_RE"):PAGE.index("function localDate()")]
+            + PAGE[PAGE.index("function shellLabel(sh)"):PAGE.index("function stepsEl(")] +
+            "\nconst text = (e) => e.t === 'text' ? e.v : e.kids.map(text).join('');\n"
+            "const all = (e, tag) => (e.tagName === tag ? [e] : []).concat(...e.kids.map((k) => all(k, tag)));\n"
+            "const view = (shell, cmd, expect, locked) => {\n"
+            "  const b = cmdBox({ key: 'k', title: 'Step 1', shell, cmd, expect: expect || '', prompts: '', locked: !!locked });\n"
+            "  return { pre: all(b, 'PRE').length, copy: all(b, 'BUTTON').filter((x) => text(x) === 'Copy').length,\n"
+            "    chips: all(b, 'BUTTON').filter((x) => x.className === 'chip').length,\n"
+            "    links: all(b, 'A').map((a) => [a.href || a.attrs.href, text(a)]),\n"
+            "    label: all(b, 'SPAN').filter((s) => s.className === 'shell').map(text).join(),\n"
+            "    paras: all(b, 'P').map(text) };\n"
+            "};\n"
+            "console.log(JSON.stringify({\n"
+            " now: view('browser', 'https://discord.com/developers/applications',\n"
+            "   'Open ExampleBot -> Bot -> Reset Token -> Copy the new token'),\n"
+            " mixed: view('browser', 'https://discord.com/developers/applications (open ExampleBot, Bot, Reset Token, copy the new token)'),\n"
+            " nourl: view('browser', 'github.com > Settings > Developer settings > Fine-grained tokens'),\n"
+            " mid: view('browser', 'Open https://console.aws.amazon.com/ec2/home and type 192.0.2.10 in the search box'),\n"
+            " js: view('browser', 'javascript:alert(1)'),\n"
+            " query: view('browser', 'https://x.example/search?q=why?', 'Read the results'),\n"
+            " nohost: view('browser', 'https://. then click Save'),\n"
+            " quoted: view('browser', '\"https://x.example/search?q=why?\"'),\n"
+            " quotedtext: view('browser', \"'https://x.example/a.' then click Save\"),\n"
+            " userhost: view('browser', 'https://a@/ then click Save'),\n"
+            " bracket: view('browser', 'https://[ then click Save'),\n"
+            " ipv6: view('browser', 'https://[::1]:8765/'),\n"
+            " badv6: view('browser', 'https://[a]/ then click Save'),\n"
+            " colons: view('browser', 'https://[:::]/ then click Save'),\n"
+            " port: view('browser', 'https://x.example:99999/'),\n"
+            " slashes: view('browser', 'https://x.example/', 'Open https:///x.example then click Save'),\n"
+            " backslash: view('browser', 'Open https://\\\\x.example then click Save'),\n"
+            " idn: view('browser', 'https://\\u4f8b\\u5b50.\\u6d4b\\u8bd5/', 'Look'),\n"
+            " open: view('editor', 'Add `Environment=A`', 'Then save'),\n"
+            " shut: view('editor', 'Add `Environment=A`', 'Then save', true),\n"
+            " slow: (() => { const t = Date.now();\n"
+            "   view('browser', 'https://x.example/', 'https://' + 'a'.repeat(65536) + '[');\n"
+            "   view('browser', 'https://x.example/a' + '.'.repeat(65536) + ' then go');\n"
+            "   return Date.now() - t; })(),\n"
+            " manual: view('manual', 'Open the licence generator and copy its Public Key'),\n"
+            " editor: view('editor', 'Inside [Service], add one line, then save and exit'),\n"
+            " ps: view('powershell', 'git status', 'clean'),\n"
+            " start: view('powershell', 'Start-Process https://x.example/a', 'the page'),\n"
+            "}));\n"
+        )
+        r = subprocess.run(["node", "-e", harness], capture_output=True, text=True, encoding="utf-8", timeout=60)  # the IDN case prints UTF-8
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout.strip().splitlines()[-1])
+        for k in ("now", "mixed", "nourl", "mid", "js", "manual", "editor"):
+            self.assertEqual((got[k]["pre"], got[k]["copy"]), (0, 0), k)  # nothing to copy
+        discord = "https://discord.com/developers/applications"
+        self.assertEqual(got["now"]["label"], "run in browser")
+        self.assertEqual(got["now"]["links"], [[discord, discord]])
+        self.assertEqual(got["now"]["paras"], [discord, "Open ExampleBot -> Bot -> Reset Token -> Copy the new token"])
+        self.assertEqual(got["mixed"]["links"], [[discord, discord]])
+        self.assertEqual(got["mixed"]["paras"], [discord, "open ExampleBot, Bot, Reset Token, copy the new token"])
+        self.assertEqual(got["nourl"]["links"], [])
+        self.assertEqual(got["nourl"]["paras"], ["github.com > Settings > Developer settings > Fine-grained tokens"])
+        aws = "https://console.aws.amazon.com/ec2/home"
+        self.assertEqual(got["mid"]["links"], [[aws, aws]])  # a link in the sentence, not twice
+        self.assertEqual(got["mid"]["paras"], ["Open " + aws + " and type 192.0.2.10 in the search box"])
+        self.assertEqual(got["js"]["links"], [])  # only http(s) is ever a link
+        # Council (astra): a cmd that is the URL alone keeps its trailing '?'.
+        q = "https://x.example/search?q=why?"
+        self.assertEqual((got["query"]["links"], got["query"]["paras"]), ([[q, q]], [q, "Read the results"]))
+        self.assertEqual(got["nohost"]["links"], [])  # council (neon): never an empty https:// link
+        # CodeRabbit (PR #4): a quoted URL alone keeps its '?'; the closing quote is not text.
+        self.assertEqual((got["quoted"]["links"], got["quoted"]["paras"]), ([[q, q]], [q]))
+        a = "https://x.example/a"
+        self.assertEqual((got["quotedtext"]["links"], got["quotedtext"]["paras"]), ([[a, a]], [a, "then click Save"]))
+        for k in ("userhost", "bracket"):  # no host: text, never a link
+            self.assertEqual(got[k]["links"], [], k)
+        self.assertEqual(got["ipv6"]["links"], [["https://[::1]:8765/"] * 2])
+        # CodeRabbit (PR #4): the URL parser decides. Malformed hosts and ports are text; an
+        # internationalized host is a link holding the URL as written.
+        for k in ("badv6", "colons", "port", "backslash"):
+            self.assertEqual(got[k]["links"], [], k)
+        # An empty authority stays text, though the parser would supply a host for it.
+        self.assertEqual(got["slashes"]["links"], [["https://x.example/"] * 2])
+        idn = "https://例子.测试/"
+        self.assertEqual(got["idn"]["links"], [[idn, idn]])
+        # 64 KiB of host or of trailing dots renders in linear time (it took seconds).
+        self.assertLess(got["slow"], 1000)
+        # A locked item's hand step offers no Copy chips; an open one does.
+        self.assertEqual((got["open"]["chips"], got["shut"]["chips"]), (1, 0))
+        self.assertEqual(got["shut"]["paras"], ["Add `Environment=A`", "Then save"])
+        # CodeRabbit (PR #4): old editor and manual steps keep their line breaks.
+        self.assertRegex(PAGE, r"\.cmd p\.handtext \{ white-space: pre-wrap; \}")
+        self.assertEqual(got["manual"]["label"], "do by hand")
+        self.assertEqual(got["editor"]["label"], "do by hand")
+        self.assertEqual(got["manual"]["paras"], ["Open the licence generator and copy its Public Key"])
+        # Other shells keep their command box; a lone Start-Process URL stays a link.
+        self.assertEqual((got["ps"]["pre"], got["ps"]["copy"], got["ps"]["label"]), (1, 1, "run in PowerShell"))
+        self.assertEqual((got["start"]["pre"], got["start"]["links"]), (0, [["https://x.example/a"] * 2]))
+
+    @unittest.skipUnless(shutil.which("node"), "node not found")
     def test_backticked_text_becomes_a_copy_button(self):
         start = PAGE.index("const URL_RE")
         end = PAGE.index("function localDate()")

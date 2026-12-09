@@ -201,6 +201,16 @@ class TestServer(ServerCase):
             self.assertNotIn(k, got)
         self.assertEqual(got["title"], "t")
 
+    def test_inbox_steps_meet_the_same_shell_rules_as_add(self):
+        # rb-0108: "same bar as `runbook add`" covers the step shells too.
+        ok = server._check_inbox_item(item(steps=[
+            {"shell": "browser", "cmd": "https://x.example/a", "expect": "Click Save"}]))
+        self.assertEqual(ok["steps"][0]["cmd"], "https://x.example/a")
+        for s in ({"shell": "browser", "cmd": "https://x.example (click Save)"},
+                  {"shell": "manual", "cmd": "Open the app"}):
+            with self.assertRaises(ValueError):
+                server._check_inbox_item(item(steps=[s]))
+
     def test_taking_a_handoff_back_forces_the_next_run(self):
         # 2026-12-01 audit, C07: an answer changed and changed back after a handoff gave the
         # processed hash again, so the item was answered, queued for nobody, never looked at.
@@ -408,6 +418,17 @@ class TestSweep(ServerCase):
         self.assertEqual(len(rblib.load(self.state)["items"]), 2)
         self.assertFalse(a.exists() or b.exists() or bad.exists())
         self.assertTrue(bad.with_name("3.json.bad").exists())
+
+    def test_refused_copies_are_never_replaced(self):
+        # CodeRabbit (PR #4): a later file of the same name must not overwrite the first
+        # refused copy, which its owner may still fix and resubmit.
+        first = self.drop("repoA", "1.json", item(steps=[{"shell": "manual", "cmd": "first"}]))
+        self.assertEqual(server.sweep_inboxes(self.state, [self.dir]), 0)
+        self.drop("repoA", "1.json", item(steps=[{"shell": "manual", "cmd": "second"}]))
+        self.assertEqual(server.sweep_inboxes(self.state, [self.dir]), 0)
+        kept = [first.with_name(n) for n in ("1.json.bad", "1.json.2.bad")]
+        self.assertEqual([json.loads(p.read_text(encoding="utf-8"))["steps"][0]["cmd"] for p in kept],
+                         ["first", "second"])
 
     def test_sweep_drops_excluded_repo(self):
         # OnHoldRepo is excluded (test config); a sweep must not bring it back.
