@@ -407,7 +407,10 @@ class PageTests(unittest.TestCase):
             "  if (!d) return null;\n"
             "  const copies = all(d, 'BUTTON').filter((x) => text(x) === 'Copy');\n"
             "  return { tag: d.tagName, summary: all(d, 'SUMMARY').map(text), pre: all(d, 'PRE').map(text),\n"
-            "    copy: copies.length, disabled: copies.filter((x) => x.disabled).length,\n"
+            # el() sets `disabled: true` with setAttribute, so the fake DOM keeps it in attrs
+            # (council, neon: `x.disabled` was always undefined, and the check could not fail).
+            "    copy: copies.length, buttons: all(d, 'BUTTON').length,\n"
+            "    disabled: all(d, 'BUTTON').filter((x) => 'disabled' in x.attrs).length,\n"
             "    chips: all(d, 'BUTTON').filter((x) => x.className === 'chip').map(text),\n"
             "    nums: all(d, 'SPAN').filter((s) => s.className === 'num').map(text),\n"
             "    paras: all(d, 'P').map(text) };\n"
@@ -418,7 +421,7 @@ class PageTests(unittest.TestCase):
             " chip: view({ rollback: 'None needed; run `sc.exe stop ExampleSvc` only if it misbehaves' }),\n"
             " steps: view({ rollback_steps: [step] }),\n"
             " both: view({ rollback: 'Put 192.0.2.10 back in the allow list', rollback_steps: [step] }),\n"
-            " locked: view({ state: 'verified', rollback_steps: [step] }),\n"
+            " locked: view({ state: 'done', rollback_steps: [step] }),\n"
             " none: view({ rollback: '', rollback_steps: [] }),\n"
             " old: view({}),\n"
             "}));\n"
@@ -438,7 +441,8 @@ class PageTests(unittest.TestCase):
         self.assertEqual(got["steps"]["nums"], ["Undo 1"])
         self.assertEqual(got["both"]["paras"][0], "Put 192.0.2.10 back in the allow list")  # prose first
         self.assertEqual(got["both"]["pre"], [cmd])
-        self.assertEqual(got["locked"]["disabled"], 0)  # an undo is wanted most once the item is done
+        # An undo is wanted most once the item is done: Copy and Copy + capture stay usable.
+        self.assertEqual((got["locked"]["buttons"], got["locked"]["disabled"]), (2, 0))
         self.assertIsNone(got["none"])
         self.assertIsNone(got["old"])  # an item from before rollback_steps
 
