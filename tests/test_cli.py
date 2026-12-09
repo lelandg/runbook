@@ -218,6 +218,47 @@ class TestCli(CliCase):
         self.assertEqual(it["priority"], "urgent")
         self.assertEqual((it["rollback"], it["source"]), ("undo", "S"))
 
+    def test_rollback_steps_are_steps(self):
+        # The Undo box drew `rollback` prose in a copy box. Prose stays in --rollback; a
+        # command to undo it is a --rollback-step, in the same shell|cmd|expect form as --step.
+        code, _, err = self.add(
+            "T", "W", "--rollback", "Restore the old value, then restart the service",
+            "--rollback-step", "powershell|winget uninstall --id Example.Tool --exact|it is gone",
+            "--rollback-step", "browser|https://x.example/settings|Set it back to Off")
+        self.assertEqual(code, 0, err)
+        it = self.items()[0]
+        self.assertEqual(it["rollback"], "Restore the old value, then restart the service")
+        self.assertEqual(it["rollback_steps"], [
+            {"shell": "powershell", "cmd": "winget uninstall --id Example.Tool --exact",
+             "expect": "it is gone", "prompts": ""},
+            {"shell": "browser", "cmd": "https://x.example/settings",
+             "expect": "Set it back to Off", "prompts": ""}])
+
+    def test_new_item_has_no_rollback_steps(self):
+        self.assertEqual(self.add()[0], 0)
+        self.assertEqual(self.items()[0]["rollback_steps"], [])
+
+    def test_rollback_step_meets_the_step_rules(self):
+        cases = {
+            "unknown shell": ("manual|Put the old file back|", "unknown shell"),
+            "browser not a URL": ("browser|https://x.example (then click Off)|", "bare http(s) URL"),
+            "no expect": ("wsl|echo hi", "shell|cmd|expect"),
+        }
+        for name, (raw, says) in cases.items():
+            with self.subTest(name):
+                code, _, err = self.add("T", "W", "--rollback-step", raw)
+                self.assertEqual(code, 2)
+                self.assertIn("--rollback-step", err)  # names the flag that was wrong
+                self.assertIn(says, err)
+                self.assertFalse(self.state.exists())
+
+    def test_rollback_step_refuses_secret(self):
+        code, _, err = self.add("T", "W", "--rollback-step", f"wsl|export K={FAKE_AWS}|")
+        self.assertEqual(code, 2)
+        self.assertIn("aws-access-key", err)
+        self.assertNotIn(FAKE_AWS, err)
+        self.assertFalse(self.state.exists())
+
     def test_bad_due_and_priority_refused(self):
         code, _, err = self.add("T", "W", "--due", "12/01/2026")
         self.assertEqual(code, 2)
@@ -486,6 +527,14 @@ class TestReAdd(CliCase):
         self.add("Same", "W", "--priority", "later", "--source", "S2")
         it = self.items()[0]
         self.assertEqual((it["priority"], it["source"]), ("later", "S2"))
+
+    def test_readd_keeps_or_replaces_rollback_steps(self):
+        self.add("Same", "W", "--rollback-step", "wsl|sudo systemctl revert example.service|")
+        self.add("Same", "W")  # passed none: the undo commands stay
+        self.assertEqual(self.items()[0]["rollback_steps"][0]["cmd"], "sudo systemctl revert example.service")
+        self.add("Same", "W", "--rollback-step", "wsl|git -C /srv/example checkout v1|")
+        self.assertEqual([s["cmd"] for s in self.items()[0]["rollback_steps"]],
+                         ["git -C /srv/example checkout v1"])
 
     def test_merge_inbox_readd_keeps_note_and_unions_tags(self):
         state = rblib.empty_state()

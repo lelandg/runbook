@@ -664,12 +664,24 @@ function cmdBox(o) {
 
 function stepsEl(item, locked, key, word) {
   const ol = el("ol", { class: "steps", "data-sk": item.id + ":" + key,
-    "aria-label": (word === "Do" ? "Claude's steps" : "Steps") + " for " + item.title });
+    "aria-label": (word === "Do" ? "Claude's steps" : word === "Undo" ? "Undo steps" : "Steps") + " for " + item.title });
   (item[key] || []).forEach((s, n) => {
     ol.append(el("li", null, cmdBox({ key: item.id + ":" + key + ":" + n, title: word + " " + (n + 1),
       shell: s.shell, cmd: s.cmd || "", expect: s.expect, prompts: s.prompts, locked })));
   });
   return ol;
+}
+
+// 2026-12-09: `rollback` is how to undo an item, in words, and was drawn in a copy box though
+// it is mostly prose. It is text now (its `backticked` parts are Copy chips); the commands that
+// undo an item are `rollback_steps`, each in its own box. An undo stays usable once the item is
+// done (that is when it is wanted), so neither is ever locked.
+function undoEl(item) {
+  const steps = item.rollback_steps || [];
+  if (!item.rollback && !steps.length) return null;
+  return detailsEl(item.id + ":rb", "To undo it", false,
+    item.rollback ? el("p", { class: "field", rich: item.rollback }) : null,
+    steps.length ? stepsEl(item, false, "rollback_steps", "Undo") : null);
 }
 
 function textInput(item, field, tag, locked, label, attrs) {
@@ -855,8 +867,8 @@ function itemEl(item, kids, parentRepo) {
   } else {
     body.append(stepsEl(item, locked, "steps", "Step"));
     if (item.verify) body.append(field("Done when", item.verify));
-    if (item.rollback) body.append(detailsEl(item.id + ":rb", "To undo it", false,
-      cmdBox({ key: item.id + ":rb", title: "Undo", shell: "", cmd: item.rollback, prompts: "", locked: false })));
+    const undo = undoEl(item);  // null when there is nothing to undo: append(null) prints "null"
+    if (undo) body.append(undo);
   }
 
   if (!isDecision) {

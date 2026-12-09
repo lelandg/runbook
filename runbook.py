@@ -26,7 +26,7 @@ PRIORITIES = ("urgent", "normal", "later")
 # them; `tags` is unioned. Everything else (id, state, output, chosen, other, added,
 # added_by, agent_note, verified) belongs to the item, to the owner, or to the processor.
 _AGENT_FIELDS = (
-    "why", "kind", "steps", "verify", "rollback", "source", "due", "after",
+    "why", "kind", "steps", "verify", "rollback", "rollback_steps", "source", "due", "after",
     "priority", "tags", "with",
 )
 _ITEM_ID = re.compile(r"rb-\d{4,}")
@@ -60,7 +60,8 @@ def _new_item(**kw) -> dict:
         "kind": "steps",
         "steps": [],
         "verify": "",
-        "rollback": "",
+        "rollback": "",        # how to undo it, as text: shown as text, never in a copy box
+        "rollback_steps": [],  # the commands that undo it, in the same form as `steps`
         "source": "",
         "added_by": _agent(),
         "added": _now().isoformat(timespec="seconds"),
@@ -204,21 +205,23 @@ def _is_bare_url(cmd: str) -> bool:
     return bool(parts.hostname) and any(c.isalnum() for c in parts.hostname)
 
 
-def step_problem(shell: str, cmd: str) -> str:
+def step_problem(shell: str, cmd: str, flag: str = "--step") -> str:
     """Why a step may not be stored, or "" when it may. The inbox sweep uses it too.
 
-    Neither argument is echoed: a refusal must not print a step that may hold a secret.
+    `flag` names the step in the message (`--step`, `--rollback-step`). Neither `shell` nor
+    `cmd` is echoed: a refusal must not print a step that may hold a secret.
     """
     if shell not in _LOCAL_SHELLS and not _REMOTE_SHELL.fullmatch(shell):
-        return (f"--step has an unknown shell: use {SHELLS_TEXT}. A step done by hand in a "
-                "browser is browser|<url>|<what to do there>; anything else goes in --why or --verify.")
+        prose = "--rollback" if flag == "--rollback-step" else "--why or --verify"
+        return (f"{flag} has an unknown shell: use {SHELLS_TEXT}. A step done by hand in a "
+                f"browser is browser|<url>|<what to do there>; anything else goes in {prose}.")
     if shell == "browser" and not _is_bare_url(cmd.strip()):
-        return ("a browser step's cmd must be a bare http(s) URL (it becomes the link): "
+        return (f"{flag}: a browser step's cmd must be a bare http(s) URL (it becomes the link): "
                 "put what to do on that page in the expect, as browser|<url>|<what to do there>.")
     return ""
 
 
-def _parse_step(raw: str) -> dict:
+def _parse_step(raw: str, flag: str = "--step") -> dict:
     """shell = before the first '|', expect = after the last unescaped '|', cmd = between.
 
     The cmd may hold '|'. The expect may not, unless written as '\\|' (rb-0076, CodeRabbit
@@ -226,7 +229,7 @@ def _parse_step(raw: str) -> dict:
     the command box the owner copies.
     """
     if raw.count("|") < 2:
-        raise Refused('--step must look like "shell|cmd|expect" (trailing |expect required)')
+        raise Refused(f'{flag} must look like "shell|cmd|expect" (trailing |expect required)')
     shell, rest = raw.split("|", 1)
     last_unescaped = re.compile(r"(.*)(?<!\\)\|(.*)\Z", re.S)   # last '|' not after a backslash
     if rest.endswith("\\|"):
@@ -234,24 +237,24 @@ def _parse_step(raw: str) -> dict:
         # escaped '|' (`echo ok|done\|`). Only the first is possible when no earlier unescaped
         # '|' exists; otherwise the two readings collide, so refuse (CodeRabbit, PR #9).
         if last_unescaped.match(rest[:-2]):
-            raise Refused('--step ends in "\\|", which could close the cmd or the expect: '
+            raise Refused(f'{flag} ends in "\\|", which could close the cmd or the expect: '
                           'end the expect with something other than "|", or quote a cmd that ends in "\\"')
         cmd, expect = rest[:-1], ""
     else:
         m = last_unescaped.match(rest)
         if not m:
-            raise Refused('--step has no unescaped "|" before the expect: write it as "shell|cmd|expect"')
+            raise Refused(f'{flag} has no unescaped "|" before the expect: write it as "shell|cmd|expect"')
         cmd, expect = m.group(1), m.group(2).replace("\\|", "|")
     if not shell.strip() or not cmd.strip():
-        raise Refused('--step needs a shell and a cmd')
+        raise Refused(f'{flag} needs a shell and a cmd')
     # A split at " | " leaves a space on one side of the cut. No refusal echoes the raw step:
     # it may hold a secret, and the secret check runs after parsing (CodeRabbit, CWE-209).
     if expect[:1].isspace() or (expect and cmd[-1:].isspace()):
         raise Refused(
-            "--step was probably split at a ' | ' inside the expect text: write a '|' in the "
+            f"{flag} was probably split at a ' | ' inside the expect text: write a '|' in the "
             "expect as '\\|', and put no space around the '|' before the expect.")
     shell = shell.strip()
-    problem = step_problem(shell, cmd)
+    problem = step_problem(shell, cmd, flag)
     if problem:
         raise Refused(problem)
     if shell == "browser":
@@ -316,14 +319,17 @@ def _build_add(args) -> dict:
     steps = [_parse_step(s) for s in args.step]
     if not steps:
         raise Refused("add needs at least one --step")
+    rollback_steps = [_parse_step(s, "--rollback-step") for s in args.rollback_step]
     texts = _shared_texts(args) + [args.verify, args.rollback or ""]
-    for s in steps:
+    for s in steps + rollback_steps:
         texts += [s["shell"], s["cmd"], s["expect"], s["prompts"]]
     _check_text(texts)
     item = {"repo": args.repo, "title": args.title, "why": args.why, "kind": "steps",
             "steps": steps, "verify": args.verify}
     if args.rollback is not None:
         item["rollback"] = args.rollback
+    if rollback_steps:  # none passed: a re-add keeps the ones the item has
+        item["rollback_steps"] = rollback_steps
     return _common(args, item)
 
 
@@ -527,7 +533,9 @@ def _parser() -> argparse.ArgumentParser:
     common(a, True)
     a.add_argument("--step", action="append", default=[])
     a.add_argument("--verify", required=True)
-    a.add_argument("--rollback")
+    a.add_argument("--rollback", help="how to undo it, in words (shown as text; `backticks` copy)")
+    a.add_argument("--rollback-step", action="append", default=[],
+                   help='a command that undoes it, as "shell|cmd|expect" (same rules as --step)')
 
     d = sub.add_parser("add-decision")
     common(d, False)
