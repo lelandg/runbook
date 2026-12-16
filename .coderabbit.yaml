@@ -11,6 +11,17 @@
 
 language: en-US
 
+# The CodeRabbit DASHBOARD decides whether reviews start by themselves, so this
+# file must not set `reviews.auto_review.enabled` or `auto_incremental_review`:
+# a value here beats the dashboard. `inheritance: true` is what lets the
+# dashboard's values through; without it a missing key is `true`, not "ask the
+# dashboard". With automatic reviews off, ask for one with a comment on the PR:
+# `@coderabbitai review`. `@coderabbitai configuration` shows each value's source.
+# The dashboard also fills every other setting this file leaves out. A single
+# value set here wins over the dashboard; a list set here is combined with the
+# dashboard's list.
+inheritance: true
+
 reviews:
   # quiet | chill | assertive. `assertive` is documented as "may feel nitpicky".
   # `quiet` would drop Major findings out of inline comments into the summary,
@@ -42,7 +53,7 @@ reviews:
   fail_commit_status: true
 
   auto_review:
-    enabled: true
+    # `enabled` and `auto_incremental_review` come from the dashboard (see the top).
 
     # The default covers the DEFAULT BRANCH only, so a PR onto any other
     # branch is skipped silently. `.*` is a regex over base-branch names, not
@@ -55,20 +66,13 @@ reviews:
     # comment `@coderabbitai full review` to get one (no new commit needed).
     drafts: false
 
-    # Re-review every push, so the head you merge is the head that was read.
-    auto_incremental_review: true
-
-    # ...and `auto_incremental_review: true` ALONE DOES NOT GIVE YOU THAT.
-    # `auto_pause_after_reviewed_commits` defaults to 5: after five reviewed
-    # commits, automatic review stops and waiting cannot restart it (resume
-    # with `@coderabbitai resume`). 0 means never pause. The trade-off is
-    # review allowance on a busy branch; if it ever bites, lower this to a
-    # number rather than expecting every push to be reviewed on the default.
+    # Only matters while the dashboard has incremental reviews on: the default
+    # (5) stops reviewing a PR after five reviewed commits, silently. 0 = never.
     #
-    # Recovering a head that was NOT reviewed (failed, skipped, rate limited):
-    # comment `@coderabbitai full review`. A plain `@coderabbitai review` is
-    # INCREMENTAL -- on a head already recorded as reviewed it just replies
-    # that the last commit was already reviewed.
+    # To ask for a review, comment `@coderabbitai review`: it covers the commits
+    # since the last one. `@coderabbitai full review` reads every file again, so
+    # keep it for a head whose review failed or was cancelled, and for a draft or
+    # an ignored author. After a rate limit, wait, then `@coderabbitai review`.
     auto_pause_after_reviewed_commits: 0
 
     # `!` is a negative match: a PR carrying the `no-ai-review` label is not
