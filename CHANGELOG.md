@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-23
+
+- The setup guide now shows Greptile's current plans and prices, and no longer suggests its retired free Starter plan.
+
+AI-Model: claude-opus-5-6
+
 ## [0.2.0] - 2026-12-09
 
 - The "To undo it" section shows undo instructions as text instead of in a copy box. Commands in `backticks` still copy with one click.
