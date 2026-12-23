@@ -22,7 +22,7 @@ This is the setup we use on our own repositories, in the order we'd add it. Each
 | 3. CI security workflow | Free |
 | 4. Dependabot | Free |
 | 5. Minimum package age | Free |
-| 6. AI pull-request reviewers (optional) | CodeRabbit free on public repos; Greptile free for one developer; paid above that |
+| 6. AI pull-request reviewers (optional) | CodeRabbit free on public repos; Greptile free for qualified non-commercial open-source projects, otherwise paid |
 | 7. Snyk (optional) | Free plan with monthly limits; paid above that |
 | 8. Never `pull_request_target` | Free |
 | 9. For AI coding agents | Free |
@@ -211,9 +211,9 @@ Both are optional. Without them every scan still runs; you lose only an automate
 - On Markdown it reports only contradictions between files, claims nothing enforces, and steps that can't be followed. No rewording.
 - Skips drafts and Dependabot PRs.
 
-**[Greptile](https://www.greptile.com/)** (`.greptile/config.json`). Free for one developer (50 reviews a month); above that, billed per review.
+**[Greptile](https://www.greptile.com/)** (`.greptile/config.json`). Paid; free for qualified non-commercial open-source projects.
 
-- `effort: base` holds every review to the cheapest tier.
+- `effort: base` selects the Base tier, normally 1 credit a review. It isn't a cap: a higher tier set in the dashboard, by a tier rule or in a comment can still win.
 - Reviews when a PR **opens**, not on every push. After you push more commits, trigger a fresh review from Greptile if those commits matter.
 - Skips drafts and bot authors.
 
@@ -279,7 +279,7 @@ Our agent configuration and plugins are open source too. They're listed at [cham
 
 ## 10. What it costs
 
-Read on each company's own pricing page on **2026-11-14**. Prices change.
+Read on each company's own pricing page on **2026-11-14** (Greptile: **2026-12-23**). Prices change.
 
 | Piece | Cost |
 |---|---|
@@ -288,7 +288,7 @@ Read on each company's own pricing page on **2026-11-14**. Prices change.
 | Rulesets, CODEOWNERS, private vulnerability reporting | Free on public repos; on private repos, rulesets depend on your GitHub plan |
 | GitHub's own secret scanning | Free on public repos, paid on private ones. Not needed here: gitleaks covers secrets |
 | **CodeRabbit** (optional) | 14-day trial. Then per developer per month: Essentials $30, Team $60, Advanced $90, or $24, $48, $72 billed annually. Enterprise by quote. Free on public repositories. Plans differ in how many repositories you can link and how many reviews per hour you get |
-| **Greptile** (optional) | Starter is free: one active developer, 50 credits a month, unlimited repositories. Pro is $1 per credit, with no seat fee and a 14-day trial. A basic review uses 1 credit. Free for qualified non-commercial open-source projects |
+| **Greptile** (optional) | The pricing page lists no free plan. Pro is $1 per credit, paid in advance. Core is $100 a month for one developer: unlimited Lite (lighter) reviews, plus $1 per credit for anything beyond Lite, including the Base reviews this setup selects. Both start with 100 free credits, valid for 2 weeks. A basic review uses 1 credit. Signing in with ChatGPT takes 80% off credit costs for eligible products. Free for qualified non-commercial open-source projects |
 | **Snyk** (optional) | Free plan: 200 dependency tests and 100 code tests a month (plus container and infrastructure tests). Team from $25 a month, for up to 10 developers. Open-source maintainers can apply for more |
 
 Pricing pages: [CodeRabbit](https://www.coderabbit.ai/pricing), [Greptile](https://www.greptile.com/pricing), [Snyk](https://snyk.io/plans/), [GitHub](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security).
@@ -298,6 +298,6 @@ Pricing pages: [CodeRabbit](https://www.coderabbit.ai/pricing), [Greptile](https
 Everything that **finds** problems keeps working without any paid service: the hook, gitleaks, osv-scanner, zizmor, npm audit, Dependabot and the branch rules. What you give up without an AI reviewer is an automated second reader on every change. Pick one instead:
 
 1. **A person.** Require one approving review, if your project has a second maintainer.
-2. **Greptile Starter.** Free for one developer, up to 50 basic reviews a month.
+2. **Greptile on a qualified non-commercial open-source project.** Free, but you have to apply.
 3. **CodeRabbit on a public repository.** Free.
 4. **CI only.** Fine for a solo developer. Say so in `AGENTS.md`, so an AI agent doesn't sit waiting for a review that will never come.

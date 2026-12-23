@@ -5,7 +5,7 @@ For AI coding agents (people can read it too). It covers how to apply this templ
 - **The people's version** is [security-setup.md](security-setup.md): what each piece does, what it costs, and how to undo it. This guide assumes it and doesn't repeat it.
 - **The files are the source of truth.** This guide describes them; it does not quote them. Where this guide and a file disagree, the file wins: report the mismatch.
 - **Keywords** MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
-- **Last checked:** 2026-11-14, against template commit `fb61cfd`. Vendor prices were read on their own pricing pages that day.
+- **Last checked:** 2026-11-14, against template commit `fb61cfd`. Vendor prices were read on their own pricing pages that day, and Greptile's again on 2026-12-23.
 
 If you are applying the setup to a repository, **section 4 is the procedure**. Everything else is reference.
 
@@ -238,7 +238,7 @@ JSON
 
 ### 7.5 Apps and labels
 
-- **Optional:** install CodeRabbit and/or Greptile, only once the owner has chosen a plan (section 7.6). Greptile's `effort: base` holds each review to the cheapest tier (1 credit). Neither is needed for the scans or the merge gate.
+- **Optional:** install CodeRabbit and/or Greptile, only once the owner has chosen a plan (section 7.6). Greptile's `effort: base` selects the Base tier, normally 1 credit a review; it isn't a cap, because a higher tier from the dashboard, a tier rule or a comment can still win. Neither is needed for the scans or the merge gate.
 - Create the skip labels before anyone uses them, or `gh pr create --label` fails and the PR isn't created:
   ```bash
   gh label create no-ai-review -c ededed -d "Skip all automated AI code review on this PR" --force
@@ -248,7 +248,7 @@ JSON
 
 ### 7.6 What each part costs
 
-Read on each vendor's own pricing page on **2026-11-14**. Prices change; re-read the page before quoting one to anyone.
+Read on each vendor's own pricing page on **2026-11-14** (Greptile: **2026-12-23**). Prices change; re-read the page before quoting one to anyone.
 
 | Part | Cost | Notes |
 |---|---|---|
@@ -257,7 +257,7 @@ Read on each vendor's own pricing page on **2026-11-14**. Prices change; re-read
 | GitHub secret scanning and push protection | Free on public repos | Paid on private repos. Not needed here: the hook and the `gitleaks` job cover secrets |
 | Rulesets, CODEOWNERS, private vulnerability reporting | Free on public repos | Rulesets on private repos depend on the GitHub plan |
 | **CodeRabbit** (optional) | 14-day trial. Then per developer per month: Essentials $30, Team $60, Advanced $90 billed monthly, or $24, $48, $72 billed annually. Enterprise by quote. **Free on public repositories** | Plans differ in linked repositories (1, 5, 10, 20 for Enterprise) and reviews per developer per hour (5, 8, 10, 12), subject to a fair-use policy |
-| **Greptile** (optional) | Starter free: 1 active developer, 50 credits a month, unlimited repositories. Pro: $1 per credit, prepaid, no seat fee, 14-day trial. Enterprise custom. Free for qualified non-commercial projects with an OSI-approved license | A base review is 1 credit, Plus 3, Apex 10. The template's config uses `effort: base` |
+| **Greptile** (optional) | The pricing page lists no free plan. Pro: $1 per credit, prepaid, unlimited developers and repositories. Core: $100 a month for one developer, with unlimited Lite reviews, plus $1 per credit for anything beyond Lite (a Base review included). Both start with 100 free credits, valid for 2 weeks. Enterprise custom. Free for qualified non-commercial projects with an OSI-approved license | A base review is 1 credit, Plus 3, Apex 10; on Pro, Lite is 0.25 and runs only in Auto mode. The template's config uses `effort: base`. Signing in with ChatGPT takes 80% off credit costs for eligible products |
 | **Snyk** (optional) | Free plan: 200 Open Source, 100 Code, 300 IaC and 100 Container tests. Team from $25 a month, for teams of up to 10 developers | Open-source maintainers can apply for more |
 
 Official pages: [CodeRabbit](https://www.coderabbit.ai/pricing), [Greptile](https://www.greptile.com/pricing), [Snyk](https://snyk.io/plans/), [GitHub security features](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security).
@@ -270,7 +270,7 @@ Everything that **finds** problems stays: the fail-closed hook, `gitleaks`, `osv
 2. Section 8 conditions 2 and 3 then don't apply. Every other condition does.
 3. Pick the second reader, cheapest first:
    - **A person** (free): set `required_approving_review_count: 1` where a second maintainer exists. See 7.4 for solo maintainers.
-   - **Greptile Starter** (free for one developer, 50 base reviews a month).
+   - **Greptile on a qualified non-commercial open-source project** (free; the owner applies).
    - **CodeRabbit on a public repository** (free).
    - **None**: CI alone. Say so in `AGENTS.md`, so an agent doesn't wait for a review that will never come.
 
