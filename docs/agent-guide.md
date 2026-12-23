@@ -238,7 +238,7 @@ JSON
 
 ### 7.5 Apps and labels
 
-- **Optional:** install CodeRabbit and/or Greptile, only once the owner has chosen a plan (section 7.6). Greptile's `effort: base` holds each review to 1 credit. Neither is needed for the scans or the merge gate.
+- **Optional:** install CodeRabbit and/or Greptile, only once the owner has chosen a plan (section 7.6). Greptile's `effort: base` selects the Base tier, normally 1 credit a review; it isn't a cap, because a higher tier from the dashboard, a tier rule or a comment can still win. Neither is needed for the scans or the merge gate.
 - Create the skip labels before anyone uses them, or `gh pr create --label` fails and the PR isn't created:
   ```bash
   gh label create no-ai-review -c ededed -d "Skip all automated AI code review on this PR" --force
@@ -257,7 +257,7 @@ Read on each vendor's own pricing page on **2026-11-14** (Greptile: **2026-12-23
 | GitHub secret scanning and push protection | Free on public repos | Paid on private repos. Not needed here: the hook and the `gitleaks` job cover secrets |
 | Rulesets, CODEOWNERS, private vulnerability reporting | Free on public repos | Rulesets on private repos depend on the GitHub plan |
 | **CodeRabbit** (optional) | 14-day trial. Then per developer per month: Essentials $30, Team $60, Advanced $90 billed monthly, or $24, $48, $72 billed annually. Enterprise by quote. **Free on public repositories** | Plans differ in linked repositories (1, 5, 10, 20 for Enterprise) and reviews per developer per hour (5, 8, 10, 12), subject to a fair-use policy |
-| **Greptile** (optional) | The pricing page lists no free plan. Pro: $1 per credit, prepaid, unlimited developers and repositories. Core: $100 a month for one developer, with unlimited Lite reviews, then $1 per credit. Both start with 100 free credits, valid for 2 weeks. Enterprise custom. Free for qualified non-commercial projects with an OSI-approved license | A base review is 1 credit, Plus 3, Apex 10; on Pro, Lite is 0.25 and runs only in Auto mode. The template's config uses `effort: base`. Signing in with ChatGPT takes 80% off credit costs for eligible products |
+| **Greptile** (optional) | The pricing page lists no free plan. Pro: $1 per credit, prepaid, unlimited developers and repositories. Core: $100 a month for one developer, with unlimited Lite reviews, plus $1 per credit for anything beyond Lite (a Base review included). Both start with 100 free credits, valid for 2 weeks. Enterprise custom. Free for qualified non-commercial projects with an OSI-approved license | A base review is 1 credit, Plus 3, Apex 10; on Pro, Lite is 0.25 and runs only in Auto mode. The template's config uses `effort: base`. Signing in with ChatGPT takes 80% off credit costs for eligible products |
 | **Snyk** (optional) | Free plan: 200 Open Source, 100 Code, 300 IaC and 100 Container tests. Team from $25 a month, for teams of up to 10 developers | Open-source maintainers can apply for more |
 
 Official pages: [CodeRabbit](https://www.coderabbit.ai/pricing), [Greptile](https://www.greptile.com/pricing), [Snyk](https://snyk.io/plans/), [GitHub security features](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security).

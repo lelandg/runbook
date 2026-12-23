@@ -211,9 +211,9 @@ Both are optional. Without them every scan still runs; you lose only an automate
 - On Markdown it reports only contradictions between files, claims nothing enforces, and steps that can't be followed. No rewording.
 - Skips drafts and Dependabot PRs.
 
-**[Greptile](https://www.greptile.com/)** (`.greptile/config.json`). Billed per review; free for qualified non-commercial open-source projects.
+**[Greptile](https://www.greptile.com/)** (`.greptile/config.json`). Paid; free for qualified non-commercial open-source projects.
 
-- `effort: base` holds every review to 1 credit.
+- `effort: base` selects the Base tier, normally 1 credit a review. It isn't a cap: a higher tier set in the dashboard, by a tier rule or in a comment can still win.
 - Reviews when a PR **opens**, not on every push. After you push more commits, trigger a fresh review from Greptile if those commits matter.
 - Skips drafts and bot authors.
 
@@ -288,7 +288,7 @@ Read on each company's own pricing page on **2026-11-14** (Greptile: **2026-12-2
 | Rulesets, CODEOWNERS, private vulnerability reporting | Free on public repos; on private repos, rulesets depend on your GitHub plan |
 | GitHub's own secret scanning | Free on public repos, paid on private ones. Not needed here: gitleaks covers secrets |
 | **CodeRabbit** (optional) | 14-day trial. Then per developer per month: Essentials $30, Team $60, Advanced $90, or $24, $48, $72 billed annually. Enterprise by quote. Free on public repositories. Plans differ in how many repositories you can link and how many reviews per hour you get |
-| **Greptile** (optional) | The pricing page lists no free plan. Pro is $1 per credit, paid in advance. Core is $100 a month for one developer, with unlimited Lite (lighter) reviews. Both start with 100 free credits, valid for 2 weeks. A basic review uses 1 credit. Signing in with ChatGPT takes 80% off credit costs for eligible products. Free for qualified non-commercial open-source projects |
+| **Greptile** (optional) | The pricing page lists no free plan. Pro is $1 per credit, paid in advance. Core is $100 a month for one developer: unlimited Lite (lighter) reviews, plus $1 per credit for anything beyond Lite, including the Base reviews this setup selects. Both start with 100 free credits, valid for 2 weeks. A basic review uses 1 credit. Signing in with ChatGPT takes 80% off credit costs for eligible products. Free for qualified non-commercial open-source projects |
 | **Snyk** (optional) | Free plan: 200 dependency tests and 100 code tests a month (plus container and infrastructure tests). Team from $25 a month, for up to 10 developers. Open-source maintainers can apply for more |
 
 Pricing pages: [CodeRabbit](https://www.coderabbit.ai/pricing), [Greptile](https://www.greptile.com/pricing), [Snyk](https://snyk.io/plans/), [GitHub](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security).
