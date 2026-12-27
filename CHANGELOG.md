@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-27
+
+- When Submit cannot start the check, the page now says your answers are saved and what to do, instead of "Not saved: internal".
+
 ## [0.2.1] - 2026-12-23
 
 - The setup guide now shows Greptile's current plans and prices, and no longer suggests its retired free Starter plan.

@@ -343,7 +343,8 @@ function write(method, path, extra, retryOnStale) {
       if (!res.ok) {
         let msg = res.status;
         try { msg = (await res.json()).error || msg; } catch (e) { /* keep the status */ }
-        toast("Not saved: " + msg);
+        if (path === "/api/submit") submitFailed(msg);
+        else toast("Not saved: " + msg);
         return null;
       }
       const data = await res.json().catch(() => null);
@@ -1122,6 +1123,16 @@ async function sendPendingNote() {
   return !!r;
 }
 
+// Submit saves nothing itself: every edit was flushed before it. "Not saved" here read as lost
+// work (2026-12-27). It shows in the report panel, which stays until Close or the next Submit;
+// a poll or a save clears the banner, and a scrolled page hides it (council).
+function submitFailed(msg) {
+  const box = $("submitstatus");
+  box.replaceChildren(el("div", null,
+    el("strong", { text: "Your answers are saved, but the check did not start: " }), String(msg), " ",
+    el("button", { type: "button", text: "Close", onclick: () => box.replaceChildren() })));
+}
+
 async function submit() {
   const btn = $("submit"), status = $("submitstatus");
   btn.disabled = true;
@@ -1138,8 +1149,9 @@ async function submit() {
     return;
   }
   const prevAt = S && S.last_run ? S.last_run.at : null;
+  status.textContent = "";  // before the write: a refusal puts its reason here
   const r = await write("POST", "/api/submit", {});
-  if (!r) { btn.disabled = false; status.textContent = ""; return; }
+  if (!r) { btn.disabled = false; return; }
   submitting = { prevAt, started: Date.now(), before: snapshotItems() };
   status.textContent = "checking…";
   schedulePoll(2000);
