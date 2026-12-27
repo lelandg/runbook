@@ -373,6 +373,18 @@ class TestServer(ServerCase):
         self.assertEqual(s, 202)
         self.assertEqual(self.spawned, ["submit"])
 
+    def test_submit_says_why_the_check_did_not_start(self):
+        # 2026-12-27: Python was uninstalled under the running server. Submit answered
+        # "internal", the page said "Not saved", and every answer had in fact been saved.
+        def gone(reason):
+            raise FileNotFoundError(2, "The system cannot find the file specified")
+        self.srv.spawn = gone
+        s, body, _ = self.req("POST", "/api/submit", {})
+        self.assertEqual(s, 500)
+        self.assertIn("install.py", body["error"])        # what to run
+        self.assertNotIn(sys.executable, body["error"])   # the path is in the log, not the reply
+        self.assertTrue(any(sys.executable in m and "FileNotFoundError" in m for m in self.logged), self.logged)
+
     def test_corrupt_state_503(self):
         self.state.write_text("{", encoding="utf-8")
         s, body, _ = self.req("GET", "/api/state")

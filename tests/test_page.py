@@ -871,5 +871,27 @@ class HandoffAge(unittest.TestCase):
         self.assertEqual(got["kept"], 55)
         self.assertEqual(got["val"], "a\nb\nc")
 
+
+class FailedWrites(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "node not found")
+    def test_a_failed_submit_does_not_say_not_saved(self):
+        # 2026-12-27: every answer was saved, the check did not start, and the page said
+        # "Not saved: internal". It reads as lost work, and it was gone after six seconds.
+        harness = (
+            "let S = { version: 1 }, queue = Promise.resolve(), stale = false; const said = { toast: [], banner: [] };\n"
+            "const toast = (m) => said.toast.push(m), banner = (m) => said.banner.push(m);\n"
+            "const rawFetch = async () => ({ ok: false, status: 500, json: async () => ({ error: 'no Python' }) });\n"
+            + PAGE[PAGE.index("function write(method, path, extra, retryOnStale)"):PAGE.index("function patchItem(")] +
+            "\n(async () => { const r = [await write('POST', '/api/submit', {}), await write('PATCH', '/api/items/rb-0001', {})];\n"
+            "  console.log(JSON.stringify({ r, said })); })();\n"
+        )
+        r = subprocess.run(["node", "-e", harness], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout)
+        self.assertEqual(got["r"], [None, None])
+        self.assertEqual(got["said"]["banner"], ["Your answers are saved, but the check did not start: no Python"])
+        self.assertEqual(got["said"]["toast"], ["Not saved: no Python"])  # a real failed save still says so
+
+
 if __name__ == "__main__":
     unittest.main()

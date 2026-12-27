@@ -260,7 +260,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "ide": which})
         if method == "POST" and path == "/api/submit":
             self._body()
-            self.server.spawn("submit")
+            try:
+                self.server.spawn("submit")
+            except OSError:
+                # Seen when Python was uninstalled or upgraded under the running server
+                # (2026-12-27). Submit writes nothing itself: the answers are already saved.
+                log(f"submit: cannot start the processor with {sys.executable}:\n{traceback.format_exc()}")
+                raise HttpError(500, "the processor could not be started, often because Python was "
+                                     "moved or removed. Run install.py again with the Python you have "
+                                     "now, then restart the service. Details: logs/server.log.") from None
             return self._send(202, {"ok": True})
         m = DISMISS_PATH.fullmatch(path)
         if method == "POST" and m:

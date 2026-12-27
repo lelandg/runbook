@@ -50,7 +50,7 @@ python install.py --dry-run
 python install.py
 ```
 
-In `config.json`, set at least `owner` (your name), `home` (where your data lives) and `code_roots` (the folders that hold your repos). `--dry-run` shows every step and changes nothing. Add `--wsl` on Windows to install the `runbook` command inside WSL too. On some Windows machines the Python command is `py`.
+In `config.json`, set at least `owner` (your name), `home` (where your data lives) and `code_roots` (the folders that hold your repos). `--dry-run` shows every step and changes nothing. Run `install.py` again after you upgrade, move or remove Python: the service, the hourly processor and the `runbook` command all use the exact Python that ran it. Add `--wsl` on Windows to install the `runbook` command inside WSL too. On some Windows machines the Python command is `py`.
 
 Then open <http://127.0.0.1:8765/> and add a first item from any terminal:
 

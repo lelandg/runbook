@@ -343,7 +343,10 @@ function write(method, path, extra, retryOnStale) {
       if (!res.ok) {
         let msg = res.status;
         try { msg = (await res.json()).error || msg; } catch (e) { /* keep the status */ }
-        toast("Not saved: " + msg);
+        // Submit saves nothing: every edit was flushed before it. "Not saved" here read as lost
+        // work (2026-12-27), so say what failed, in the banner, which stays.
+        if (path === "/api/submit") banner("Your answers are saved, but the check did not start: " + msg);
+        else toast("Not saved: " + msg);
         return null;
       }
       const data = await res.json().catch(() => null);
