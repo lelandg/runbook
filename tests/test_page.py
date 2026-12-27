@@ -877,20 +877,42 @@ class FailedWrites(unittest.TestCase):
     def test_a_failed_submit_does_not_say_not_saved(self):
         # 2026-12-27: every answer was saved, the check did not start, and the page said
         # "Not saved: internal". It reads as lost work, and it was gone after six seconds.
+        # The report panel holds the message: it is fixed above Submit, and no poll or later
+        # save clears it, as either would clear the banner (council, astra and neon).
         harness = (
-            "let S = { version: 1 }, queue = Promise.resolve(), stale = false; const said = { toast: [], banner: [] };\n"
+            "let S = { version: 1 }, queue = Promise.resolve(), stale = false, submitting = null, status = 500;\n"
+            "const said = { toast: [], banner: [] };\n"
             "const toast = (m) => said.toast.push(m), banner = (m) => said.banner.push(m);\n"
-            "const rawFetch = async () => ({ ok: false, status: 500, json: async () => ({ error: 'no Python' }) });\n"
-            + PAGE[PAGE.index("function write(method, path, extra, retryOnStale)"):PAGE.index("function patchItem(")] +
-            "\n(async () => { const r = [await write('POST', '/api/submit', {}), await write('PATCH', '/api/items/rb-0001', {})];\n"
-            "  console.log(JSON.stringify({ r, said })); })();\n"
+            "const text = (n) => typeof n === 'string' ? n : (n.p.text || '') + n.kids.map(text).join('');\n"
+            "const el = (tag, p, ...kids) => ({ tag, p: p || {}, kids });\n"
+            "const box = { kids: [], replaceChildren(...k) { this.kids = k; }, set textContent(v) { this.kids = v ? [v] : []; } };\n"
+            "const btn = { disabled: false }, $ = (id) => id === 'submit' ? btn : box;\n"
+            "const panel = () => box.kids.map(text).join('');\n"
+            "const sendPendingNote = async () => true, flushAll = async () => true, snapshotItems = () => new Map(), schedulePoll = () => {};\n"
+            "const rawFetch = async () => ({ ok: status < 400, status, json: async () => status < 400 ? {} : { error: 'no Python' } });\n"
+            + PAGE[PAGE.index("function write(method, path, extra, retryOnStale)"):PAGE.index("function patchItem(")]
+            + PAGE[PAGE.index("function submitFailed(msg)"):PAGE.index("function snapshotItems()")]
+            + "\n(async () => {\n"
+            "  await submit(); const failed = panel(), enabled = !btn.disabled;\n"
+            "  await write('PATCH', '/api/items/rb-0001', {}); const toasts = said.toast.slice();\n"
+            "  status = 200; await write('PATCH', '/api/items/rb-0001', {}); const afterSave = panel();\n"
+            "  await submit(); const retried = panel();\n"
+            "  status = 500; submitting = null; await submit();\n"
+            "  const find = (n) => n.tag === 'button' ? n : (n.kids || []).map(find).find(Boolean);\n"
+            "  box.kids.map(find).find(Boolean).p.onclick(); const closed = panel();\n"
+            "  console.log(JSON.stringify({ failed, enabled, toasts, afterSave, retried, closed })); })();\n"
         )
         r = subprocess.run(["node", "-e", harness], capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout)
-        self.assertEqual(got["r"], [None, None])
-        self.assertEqual(got["said"]["banner"], ["Your answers are saved, but the check did not start: no Python"])
-        self.assertEqual(got["said"]["toast"], ["Not saved: no Python"])  # a real failed save still says so
+        said = "Your answers are saved, but the check did not start: "
+        self.assertIn(said, got["failed"])
+        self.assertIn("no Python", got["failed"])
+        self.assertTrue(got["enabled"])                       # Submit can be pressed again
+        self.assertEqual(got["toasts"], ["Not saved: no Python"])  # only the real failed save says so
+        self.assertEqual(got["afterSave"], got["failed"])     # a later save does not clear it
+        self.assertEqual(got["retried"], "checking\u2026")     # a Submit that works does
+        self.assertEqual(got["closed"], "")                   # and so does Close
 
 
 if __name__ == "__main__":
